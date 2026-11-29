@@ -414,13 +414,14 @@ void MainFrame::ApplyCatalogEvent(const ipc::CatalogEvent& event)
     case ipc::CatalogEventType::Record:
         if (receivingCatalog)
         {
-            incoming.push_back(DisplayRecord(event.record));
+            incoming.push_back(FormatCatalogRecord(event.record));
             incomingRecords.insert_or_assign(event.record.id, event.record);
         }
         break;
     case ipc::CatalogEventType::Changed:
         catalogRecords.insert_or_assign(event.record.id, event.record);
-        downloads.UpdateCatalogRecord(DisplayRecord(event.record));
+        downloads.UpdateCatalogRecord(FormatCatalogRecord(event.record));
+        UpdateTransferSpeed();
         break;
     case ipc::CatalogEventType::End:
         if (receivingCatalog)
@@ -429,6 +430,7 @@ void MainFrame::ApplyCatalogEvent(const ipc::CatalogEvent& event)
             downloads.SetCatalog(std::move(incoming));
             statusBar.SetCounts(static_cast<int>(incomingTotal), static_cast<int>(incomingActive));
             statusBar.SetPaneText(0, L"Ready");
+            UpdateTransferSpeed();
             receivingCatalog = false;
         }
         break;
@@ -593,4 +595,26 @@ void MainFrame::OnStop()
 void MainFrame::OnRetry()
 {
     if (CanCommand(ID_DOWNLOAD_RETRY)) SendSelected(ipc::StorageOp::RetryBits);
+}
+
+DownloadRecord MainFrame::FormatCatalogRecord(const storage::DownloadRecord& record)
+{
+    RateSample& sample = rates[record.id];
+    if (record.status != DownloadStatus::Downloading)
+        sample.rate = 0;
+    else if (sample.timestamp != 0 && record.dateModified > sample.timestamp)
+        sample.rate = record.downloadedBytes >= sample.bytes ?
+            static_cast<double>(record.downloadedBytes - sample.bytes) * 10000000.0 /
+                static_cast<double>(record.dateModified - sample.timestamp) : 0;
+    sample.bytes = record.downloadedBytes;
+    sample.timestamp = record.dateModified;
+    return DisplayRecord(record, sample.rate);
+}
+void MainFrame::UpdateTransferSpeed()
+{
+    double rate = 0;
+    for (const auto& [id, record] : catalogRecords)
+        if (record.status == DownloadStatus::Downloading && rates.contains(id))
+            rate += rates.at(id).rate;
+    statusBar.SetSpeed(TransferRateText(rate));
 }

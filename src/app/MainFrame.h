@@ -52,6 +52,10 @@ private:
     void InsertCatalogRecord(const storage::DownloadRecord& record);
     int catalogTestStage = 0;
     DWORD_PTR catalogTestNewId = 0;
+    struct RateSample { std::int64_t bytes = 0; std::int64_t timestamp = 0; double rate = 0; };
+    std::map<std::int32_t, RateSample> rates;
+    DownloadRecord FormatCatalogRecord(const storage::DownloadRecord& record);
+    void UpdateTransferSpeed();
     std::optional<storage::DownloadRecord> SelectedRecord() const;
     bool CanCommand(UINT id) const;
     void RequestCatalog();

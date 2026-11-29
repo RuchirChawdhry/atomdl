@@ -1,4 +1,5 @@
 #include "CatalogDisplay.h"
+#include <bits.h>
 
 namespace
 {
@@ -37,7 +38,7 @@ CString Date(std::int64_t timestamp)
 }
 }
 
-DownloadRecord DisplayRecord(const storage::DownloadRecord& record)
+DownloadRecord DisplayRecord(const storage::DownloadRecord& record, double rate)
 {
     DownloadRecord display;
     display.id = record.id;
@@ -58,9 +59,29 @@ DownloadRecord DisplayRecord(const storage::DownloadRecord& record)
     const wchar_t* statuses[] = {L"", L"Queued", L"Downloading", L"Paused",
         L"Completed", L"Failed", L"Cancelled"};
     display.cells[6] = statuses[static_cast<unsigned>(record.status)];
+    if (record.bitsState == BG_JOB_STATE_CONNECTING) display.cells[6] = L"Connecting";
+    if (record.bitsState == BG_JOB_STATE_TRANSIENT_ERROR) display.cells[6] = L"Waiting to retry";
+    if (record.bitsState == BG_JOB_STATE_TRANSFERRED) display.cells[6] = L"Finalizing";
+    if (record.status == DownloadStatus::Downloading && rate > 0)
+    {
+        display.cells[4] = TransferRateText(rate);
+        display.numeric[3] = static_cast<std::uint64_t>(rate);
+        if (record.totalBytes && *record.totalBytes >= record.downloadedBytes)
+        {
+            const std::uint64_t seconds = static_cast<std::uint64_t>((*record.totalBytes - record.downloadedBytes) / rate);
+            display.numeric[4] = seconds;
+            display.cells[5].Format(L"%llu:%02llu:%02llu", seconds / 3600, seconds / 60 % 60, seconds % 60);
+        }
+    }
     display.cells[7] = Date(record.dateAdded);
     display.cells[8] = record.url.c_str();
     display.numeric[0] = static_cast<std::uint64_t>(record.totalBytes.value_or(0));
     display.numeric[1] = static_cast<std::uint64_t>(record.downloadedBytes);
     return display;
+}
+
+CString TransferRateText(double rate)
+{
+    if (rate <= 0) return L"--";
+    return Bytes(static_cast<std::int64_t>(rate)) + L"/s";
 }
