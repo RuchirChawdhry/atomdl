@@ -36,7 +36,16 @@ void StorageWorker::Stop()
 {
     if (thread.joinable())
     {
-        SetEvent(stop);
+        try
+        {
+            ipc::StorageCommand command;
+            command.operation = ipc::StorageOp::Shutdown;
+            ipc::Send(slot.c_str(), ipc::Encode(command));
+        }
+        catch (...)
+        {
+            SetEvent(stop);
+        }
         thread.join();
     }
 }
@@ -49,9 +58,36 @@ void StorageWorker::Run(const DatabasePaths& paths, std::promise<void> ready)
         EsentDatabase database(paths);
         {
             DownloadStore store(database);
+            ipc::DatagramMailbox mailbox;
+            mailbox.Open(slot.c_str());
             ready.set_value();
             initialized = true;
-            WaitForSingleObject(stop, INFINITE);
+            HANDLE handles[] = {stop, mailbox.Event()};
+            for (;;)
+            {
+                const DWORD wait = WaitForMultipleObjects(2, handles, FALSE, INFINITE);
+                if (wait == WAIT_OBJECT_0)
+                    break;
+                if (wait != WAIT_OBJECT_0 + 1)
+                    throw std::runtime_error("Storage mailbox wait");
+                const ipc::StorageCommand command = ipc::DecodeCommand(mailbox.Take());
+                if (command.operation == ipc::StorageOp::Shutdown)
+                    break;
+                switch (command.operation)
+                {
+                case ipc::StorageOp::Insert: store.Insert(command.record); break;
+                case ipc::StorageOp::Update: store.Update(command.record); break;
+                case ipc::StorageOp::Delete: store.Delete(command.id); break;
+                case ipc::StorageOp::Query:
+                    if (command.query.status)
+                        store.ByStatus(static_cast<DownloadStatus>(command.query.status));
+                    else
+                        store.Enumerate();
+                    break;
+                default: break;
+                }
+                mailbox.Arm();
+            }
         }
         database.Close();
     }
