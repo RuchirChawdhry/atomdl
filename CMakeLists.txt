@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(AtomDL VERSION 0.1.0 LANGUAGES C CXX)
+project(AtomDL VERSION 0.1.0 LANGUAGES C CXX RC)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -7,7 +7,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 set(CMAKE_MFC_FLAG 1)
 
-add_executable(AtomDL WIN32 src/app/AtomDL.cpp src/app/MainFrame.cpp src/ipc/UiMailbox.cpp src/ui/DownloadList.cpp)
+add_executable(AtomDL WIN32 src/app/AtomDL.cpp src/app/MainFrame.cpp src/ipc/UiMailbox.cpp src/ui/DownloadList.cpp resources/AtomDL.rc)
 target_link_libraries(AtomDL PRIVATE comctl32)
 target_compile_definitions(AtomDL PRIVATE UNICODE _UNICODE)
 target_compile_options(AtomDL PRIVATE /W4 /permissive- /utf-8)
