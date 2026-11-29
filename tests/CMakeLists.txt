@@ -1,0 +1,5 @@
+set(CMAKE_MFC_FLAG 0)
+add_executable(mailslotBurst mailslotBurst.cpp)
+target_compile_options(mailslotBurst PRIVATE /W4 /permissive- /utf-8)
+add_test(NAME mailslot.burst COMMAND mailslotBurst)
+set_tests_properties(mailslot.burst PROPERTIES TIMEOUT 30)

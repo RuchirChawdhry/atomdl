@@ -1,0 +1,21 @@
+# Local mailslot experiments
+
+## 001: Binary burst
+
+Question: Can a local mailslot deliver 10,000 consecutive binary messages between two threads without loss or reordering?
+
+Method: Create one mailslot. Open one writer handle. Send unsigned 32-bit sequence values as fast as possible from one thread. Read on the main thread using overlapped I/O. Record sent, received, missing, malformed and out-of-order counts, errors, elapsed time and throughput.
+
+The sequence values are test measurements only. There is no reply, acknowledgement, retry, throttling or alternate transport. The two-second read timeout is a test termination condition.
+
+Run on Windows with:
+
+```powershell
+cmake --preset windows-x64
+cmake --build --preset release
+ctest --preset release -R mailslot.burst -V
+```
+
+Acceptance: 10,000 messages sent and received in order, with no missing or malformed values. A different result is experimental evidence. Record the environment and observations before changing the design.
+
+Results: Not yet measured.
