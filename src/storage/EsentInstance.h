@@ -1,6 +1,7 @@
 #pragma once
 #include <windows.h>
 #include <esent.h>
+#include "DatabasePaths.h"
 
 class EsentInstance final
 {
@@ -10,7 +11,7 @@ public:
     EsentInstance(const EsentInstance&) = delete;
     EsentInstance& operator=(const EsentInstance&) = delete;
 
-    void Start();
+    void Start(const DatabasePaths& paths);
     void Stop();
     JET_INSTANCE Handle() const { return instance; }
 

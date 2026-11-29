@@ -1,6 +1,6 @@
 set(CMAKE_MFC_FLAG 0)
-add_library(AtomDLStorage STATIC EsentInstance.cpp)
+add_library(AtomDLStorage STATIC EsentInstance.cpp DatabasePaths.cpp)
 target_include_directories(AtomDLStorage PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(AtomDLStorage PUBLIC esent)
+target_link_libraries(AtomDLStorage PUBLIC esent shell32 ole32 uuid)
 target_compile_definitions(AtomDLStorage PUBLIC UNICODE _UNICODE)
 target_compile_options(AtomDLStorage PRIVATE /W4 /permissive- /utf-8)
