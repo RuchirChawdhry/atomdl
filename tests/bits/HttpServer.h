@@ -54,7 +54,7 @@ public:
     }
 
     const std::vector<char>& Payload() const { return payload; }
-    std::atomic<unsigned> heads{0}, gets{0}, ranges{0}, activeGets{0}, peakGets{0};
+    std::atomic<unsigned> heads{0}, gets{0}, ranges{0}, activeGets{0}, peakGets{0}, interruptions{0};
 
 private:
     static bool Send(SOCKET client, const char* bytes, std::size_t length)
@@ -99,6 +99,7 @@ private:
             request.append(buffer, received);
         }
         const bool head = request.starts_with("HEAD ");
+        const bool interrupt = request.find(" /interrupt ") != std::string::npos;
         if (head) ++heads; else ++gets;
         if (request.find(" /missing ") != std::string::npos)
         {
@@ -146,6 +147,8 @@ private:
             if (!Send(client, payload.data() + offset, count))
                 break;
             offset += count;
+            if (interrupt && offset - first >= 1024 * 1024 && interruptions.exchange(1) == 0)
+                break;
             if (delay) Sleep(delay);
         }
         --activeGets;
