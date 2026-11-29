@@ -97,6 +97,8 @@ void DownloadList::Refresh()
     for (const std::size_t index : order)
     {
         const DownloadRecord& record = records[index];
+        if (category != Category::All && record.category != category)
+            continue;
         const int row = InsertItem(GetItemCount(), record.cells[0], 0);
         SetItemData(row, static_cast<DWORD_PTR>(index));
         for (int column = 1; column < 9; ++column)
@@ -117,4 +119,10 @@ int DownloadList::ActiveCount() const
 {
     return static_cast<int>(std::count_if(records.begin(), records.end(),
         [](const DownloadRecord& record) { return record.category == Category::Downloading; }));
+}
+
+void DownloadList::SetCategory(Category value)
+{
+    category = value;
+    Refresh();
 }

@@ -19,6 +19,7 @@ public:
     bool HasProgress(std::uint32_t progress) const;
 
 protected:
+    afx_msg void OnCategoryChanged(NMHDR* header, LRESULT* result);
     afx_msg void OnColumnClick(NMHDR* header, LRESULT* result);
     afx_msg void OnQuit();
     afx_msg void OnAbout();

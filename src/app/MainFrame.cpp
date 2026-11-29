@@ -4,6 +4,7 @@
 
 BEGIN_MESSAGE_MAP(MainFrame, CFrameWnd)
     ON_WM_SIZE()
+    ON_NOTIFY(TVN_SELCHANGED, IDC_CATEGORIES, &MainFrame::OnCategoryChanged)
     ON_NOTIFY(LVN_COLUMNCLICK, IDC_DOWNLOADS, &MainFrame::OnColumnClick)
     ON_COMMAND(ID_FILE_QUIT, &MainFrame::OnQuit)
     ON_COMMAND(ID_HELP_ABOUT, &MainFrame::OnAbout)
@@ -102,5 +103,12 @@ void MainFrame::OnColumnClick(NMHDR* header, LRESULT* result)
 {
     const NMLISTVIEW* change = reinterpret_cast<NMLISTVIEW*>(header);
     downloads.SortBy(change->iSubItem);
+    *result = 0;
+}
+
+void MainFrame::OnCategoryChanged(NMHDR*, LRESULT* result)
+{
+    if (downloads.GetSafeHwnd() != nullptr)
+        downloads.SetCategory(categories.Selected());
     *result = 0;
 }
