@@ -2,6 +2,7 @@
 #include <afxwin.h>
 #include <afxcmn.h>
 #include <cstdint>
+#include "../ui/DownloadList.h"
 
 class MainFrame final : public CFrameWnd
 {
@@ -15,6 +16,6 @@ protected:
     DECLARE_MESSAGE_MAP()
 
 private:
-    CListCtrl downloads;
+    DownloadList downloads;
     CProgressCtrl progressBar;
 };
