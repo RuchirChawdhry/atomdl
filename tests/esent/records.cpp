@@ -1,0 +1,87 @@
+#include "DownloadStore.h"
+#include "EsentError.h"
+#include "TestDirectory.h"
+#include <iostream>
+#include <stdexcept>
+#include <string_view>
+
+using storage::DownloadRecord;
+using storage::DownloadStore;
+
+void Require(bool condition, const char* message)
+{
+    if (!condition)
+        throw std::runtime_error(message);
+}
+
+DownloadRecord Sample()
+{
+    DownloadRecord record;
+    record.url = L"https://example.com/\u0928\u092e\u0938\u094d\u0924\u0947/\u8cc7\u6599.zip";
+    record.filename = L"\u8cc7\u6599-\U0001F680.zip";
+    record.destinationPath = L"C:\\Downloads\\\u8cc7\u6599-\U0001F680.zip";
+    record.totalBytes = 9876543210LL;
+    record.downloadedBytes = 4294967297LL;
+    record.dateAdded = 134405280000000000LL;
+    record.dateModified = 134405280010000000LL;
+    return record;
+}
+
+void TestInsert(EsentDatabase& database)
+{
+    DownloadStore store(database);
+    const DownloadRecord record = Sample();
+    const std::int32_t first = store.Insert(record);
+    const std::int32_t second = store.Insert(record);
+    Require(first > 0 && second > first, "Autoincrement IDs");
+
+    const JET_SESID session = database.Session();
+    JET_TABLEID table = JET_tableidNil;
+    CheckJet(JetOpenTableA(session, database.Handle(), "Downloads", nullptr, 0, 0, &table), "Open raw cursor");
+    CheckJet(JetSetCurrentIndexA(session, table, "Primary"), "Primary");
+    CheckJet(JetMakeKey(session, table, &first, sizeof(first), JET_bitNewKey), "Make ID key");
+    CheckJet(JetSeek(session, table, JET_bitSeekEQ), "Seek inserted record");
+    const char* names[] = {"Url", "Filename", "DestinationPath"};
+    const std::wstring* values[] = {&record.url, &record.filename, &record.destinationPath};
+    for (std::size_t index = 0; index < 3; ++index)
+    {
+        JET_COLUMNDEF column{};
+        column.cbStruct = sizeof(column);
+        CheckJet(JetGetTableColumnInfoA(session, table, names[index], &column, sizeof(column), JET_ColInfo), names[index]);
+        wchar_t buffer[512]{};
+        unsigned long bytes = 0;
+        CheckJet(JetRetrieveColumn(session, table, column.columnid, buffer, sizeof(buffer), &bytes, 0, nullptr), names[index]);
+        Require(std::wstring_view(buffer, bytes / sizeof(wchar_t)) == *values[index], names[index]);
+    }
+    JET_COLUMNDEF column{};
+    column.cbStruct = sizeof(column);
+    CheckJet(JetGetTableColumnInfoA(session, table, "TotalBytes", &column, sizeof(column), JET_ColInfo), "TotalBytes");
+    std::int64_t total = 0;
+    CheckJet(JetRetrieveColumn(session, table, column.columnid, &total, sizeof(total), nullptr, 0, nullptr), "TotalBytes");
+    Require(total == *record.totalBytes, "64-bit total");
+    CheckJet(JetCloseTable(session, table), "Close raw cursor");
+    std::cout << "inserted_ids=" << first << ',' << second << " unicode=exact total_bytes=" << total << '\n';
+}
+
+int main(int argc, char** argv)
+{
+    try
+    {
+        Require(argc == 2, "Specify test");
+        const TestDirectory directory(L"records");
+        const DatabasePaths paths = DatabasePaths::Create(directory.path);
+        EsentDatabase database(paths);
+        const std::string_view scenario(argv[1]);
+        if (scenario == "insert")
+            TestInsert(database);
+        else
+            throw std::runtime_error("Unknown test");
+        database.Close();
+        return 0;
+    }
+    catch (const std::exception& error)
+    {
+        std::cerr << error.what() << '\n';
+        return 1;
+    }
+}
