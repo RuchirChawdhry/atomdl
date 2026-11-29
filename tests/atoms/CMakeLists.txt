@@ -48,3 +48,8 @@ add_test(NAME atoms.introspection COMMAND atomApplication $<TARGET_FILE:AtomDL> 
 set_tests_properties(atoms.introspection PROPERTIES TIMEOUT 60 SKIP_RETURN_CODE 77)
 add_test(NAME atoms.state COMMAND atomApplication $<TARGET_FILE:AtomDL> state)
 set_tests_properties(atoms.state PROPERTIES TIMEOUT 60 SKIP_RETURN_CODE 77)
+add_executable(atomSecurity security.cpp)
+target_link_libraries(atomSecurity PRIVATE AtomDLAtoms advapi32)
+target_compile_options(atomSecurity PRIVATE /W4 /permissive- /utf-8)
+add_test(NAME atoms.security COMMAND atomSecurity)
+set_tests_properties(atoms.security PROPERTIES TIMEOUT 30)
