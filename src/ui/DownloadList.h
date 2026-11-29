@@ -25,6 +25,7 @@ public:
     void UpdateCatalogRecord(const DownloadRecord& record);
     void SortBy(int column, bool native = false);
     bool Ascending() const { return ascending; }
+    int SortColumn() const { return sortColumn; }
     void ToggleColumn(int column);
     void SetCategory(Category value);
     void Refresh();

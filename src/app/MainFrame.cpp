@@ -32,6 +32,7 @@ BEGIN_MESSAGE_MAP(MainFrame, CFrameWnd)
     ON_UPDATE_COMMAND_UI_RANGE(ID_ADD_URL, ID_DOWNLOAD_FOLDER, &MainFrame::OnUpdateBackend)
     ON_UPDATE_COMMAND_UI(ID_TOOLS_SETTINGS, &MainFrame::OnUpdateBackend)
     ON_WM_CONTEXTMENU()
+    ON_NOTIFY(LVN_ITEMCHANGED, IDC_DOWNLOADS, &MainFrame::OnSelectionChanged)
     ON_NOTIFY(TVN_SELCHANGED, IDC_CATEGORIES, &MainFrame::OnCategoryChanged)
     ON_NOTIFY(LVN_COLUMNCLICK, IDC_DOWNLOADS, &MainFrame::OnColumnClick)
     ON_COMMAND(ID_FILE_QUIT, &MainFrame::OnQuit)
@@ -80,6 +81,8 @@ bool MainFrame::CreateControls(bool demonstration)
         downloads.SetRecords(DemoRecords());
     statusBar.SetCounts(downloads.RecordCount(), downloads.ActiveCount());
     RecalcLayout();
+    propertiesReady = true;
+    PublishNativeState();
     return true;
 }
 
@@ -88,6 +91,7 @@ void MainFrame::ApplyProgress(std::uint32_t progress)
     downloads.ApplyProgress(progress);
     statusBar.SetProgress(static_cast<int>(progress));
     statusBar.SetCounts(downloads.RecordCount(), downloads.ActiveCount());
+    PublishNativeState();
 }
 
 bool MainFrame::HasProgress(std::uint32_t progress) const
@@ -173,6 +177,7 @@ void MainFrame::OnColumnClick(NMHDR* header, LRESULT* result)
         receivingCatalog = false;
         RequestCatalog();
     }
+    PublishNativeState();
     *result = 0;
 }
 
@@ -186,6 +191,7 @@ void MainFrame::OnCategoryChanged(NMHDR*, LRESULT* result)
     }
     else if (downloads.GetSafeHwnd() != nullptr)
         downloads.SetCategory(categories.Selected());
+    PublishNativeState();
     *result = 0;
 }
 
@@ -267,6 +273,7 @@ void MainFrame::OnToggleBar(UINT id)
     }
     else
         ShowControlBar(static_cast<CControlBar*>(bar), show, FALSE);
+    PublishNativeState();
 }
 
 void MainFrame::OnUpdateBar(CCmdUI* command)
@@ -475,6 +482,7 @@ void MainFrame::ApplyCatalogEvent(const ipc::CatalogEvent& event)
         break;
     default: break;
     }
+    PublishNativeState();
 }
 
 int MainFrame::AdvanceCatalogTest()
@@ -757,6 +765,29 @@ void MainFrame::OnProperties()
 
 void MainFrame::OnDestroy()
 {
+    propertiesReady = false;
     nativeProperties.Clear();
     CFrameWnd::OnDestroy();
+}
+
+void MainFrame::OnSelectionChanged(NMHDR*, LRESULT* result)
+{
+    PublishNativeState();
+    *result = 0;
+}
+void MainFrame::PublishNativeState()
+{
+    if (!propertiesReady) return;
+    const HWND window = GetSafeHwnd();
+    const int selected = downloads.GetNextItem(-1, LVNI_SELECTED);
+    const ULONG_PTR id = selected < 0 || storageSlot.empty() ? 0 : downloads.GetItemData(selected);
+    nativeProperties.Set(window, L"AtomDL.SelectedDownload", id);
+    nativeProperties.Set(window, L"AtomDL.SelectionCount", downloads.GetSelectedCount());
+    nativeProperties.Set(window, L"AtomDL.ActiveCategory", static_cast<ULONG_PTR>(categories.Selected()));
+    nativeProperties.Set(window, L"AtomDL.SidebarVisible", (categories.GetStyle() & WS_VISIBLE) != 0);
+    nativeProperties.Set(window, L"AtomDL.SortColumnPlusOne", static_cast<ULONG_PTR>(downloads.SortColumn() + 1));
+    nativeProperties.Set(window, L"AtomDL.SortAscending", downloads.Ascending());
+    nativeProperties.Set(window, L"AtomDL.ActiveTransfers", storageSlot.empty() ?
+        static_cast<ULONG_PTR>(downloads.ActiveCount()) : incomingActive);
+    nativeProperties.Set(window, L"AtomDL.VisibleRows", downloads.GetItemCount());
 }

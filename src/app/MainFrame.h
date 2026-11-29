@@ -30,6 +30,7 @@ public:
 
 protected:
     afx_msg void OnContextMenu(CWnd* window, CPoint point);
+    afx_msg void OnSelectionChanged(NMHDR*, LRESULT* result);
     afx_msg void OnCategoryChanged(NMHDR* header, LRESULT* result);
     afx_msg void OnColumnClick(NMHDR* header, LRESULT* result);
     afx_msg void OnToggleBar(UINT id);
@@ -76,6 +77,8 @@ private:
     bool receivingCatalog = false;
     std::uint32_t incomingTotal = 0;
     std::uint32_t incomingActive = 0;
+    void PublishNativeState();
+    bool propertiesReady = false;
     atoms::WindowProperties nativeProperties;
     void LayoutContent();
     void ApplySystemAppearance();
