@@ -101,5 +101,37 @@
       "records": 10000,
       "repeats": 2
     }
+  ],
+  "E026": [
+    {
+      "profile": "default",
+      "records": 10000,
+      "repeats": 2
+    },
+    {
+      "profile": "page-2",
+      "records": 10000,
+      "repeats": 2
+    },
+    {
+      "profile": "page-4",
+      "records": 10000,
+      "repeats": 2
+    },
+    {
+      "profile": "page-8",
+      "records": 10000,
+      "repeats": 2
+    },
+    {
+      "profile": "page-16",
+      "records": 10000,
+      "repeats": 2
+    },
+    {
+      "profile": "page-32",
+      "records": 10000,
+      "repeats": 2
+    }
   ]
 }

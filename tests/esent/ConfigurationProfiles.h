@@ -51,5 +51,11 @@ inline Profile Configuration(const std::string& name)
                               PARAM(EnableViewCache, mode == 2)};
         return profile;
     }
+    if (name.starts_with("page-"))
+    {
+        profile.parameters = {PARAM(EnableAdvanced, 1),
+                              PARAM(DatabasePageSize, std::stoul(name.substr(5)) * 1024)};
+        return profile;
+    }
     throw std::runtime_error("Unknown configuration: " + name);
 }
