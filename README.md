@@ -21,16 +21,20 @@ Local mailslots will be the sole application messaging transport. Use standard W
 
 See [AGENTS.md](AGENTS.md) for development instructions.
 
-## Screenshot CI
+## Screenshots
 
-Windows CI starts the actual AtomDL executable and captures its native window at 0%, 63% and 100% progress, plus interface interaction states and ordinary empty startup. The two updates arrive through its local mailslot. The capture utility verifies native control state and distinct rendered progress pixels, then saves PNGs using Win32 PrintWindow and Windows GDI+.
+The independent [Screenshots workflow](https://github.com/RuchirChawdhry/atomdl/actions/workflows/screenshots.yml) builds the application and capture utility without building or running tests. Each screenshot starts a fresh application process. Failures are logged and do not stop later captures.
 
-Download the `AtomDL-screenshots` artifact from the [Windows CI runs](https://github.com/RuchirChawdhry/atomdl/actions). The screenshots show experimental progress values, not actual downloads.
+Successful PNGs are committed to [screenshots/](screenshots/) on main. Each successful publication replaces the previous set; missing captures are omitted. A run with zero captures does not replace the repository images. Pull requests retain artifacts without committing images. Screenshot-only commits do not trigger either workflow.
 
-To run the capture locally after building:
+The screenshots show experimental progress values, not actual downloads. Use the `AtomDL-screenshots` workflow artifact for a specific run.
+
+To capture locally:
 
 ```powershell
-.\build\windows-x64\tests\Release\captureScreenshots.exe "$PWD\build\windows-x64\Release\AtomDL.exe" "$PWD\screenshots"
+cmake --preset windows-x64 -DBUILD_SCREENSHOTS=ON
+cmake --build --preset release --target AtomDL captureScreenshots
+.\tools\screenshots\captureAll.ps1 -Executable build/windows-x64/Release/AtomDL.exe -Capture build/windows-x64/tools/screenshots/Release/captureScreenshots.exe -OutputDirectory screenshots
 ```
 
 See [native interface architecture](docs/native-interface.md) for module ownership and the experimental UI protocol.

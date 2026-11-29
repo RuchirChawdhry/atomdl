@@ -1,0 +1,81 @@
+name: Screenshots
+
+on:
+  push:
+    paths-ignore:
+      - 'screenshots/**'
+  pull_request:
+    paths-ignore:
+      - 'screenshots/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: screenshots-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  capture:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    outputs:
+      count: ${{ steps.capture.outputs.count }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Configure screenshot build
+        run: cmake --preset windows-x64 -DBUILD_TESTING=OFF -DBUILD_SCREENSHOTS=ON
+      - name: Build application and capture utility
+        run: cmake --build --preset release --parallel --target AtomDL captureScreenshots
+      - name: Capture screenshots
+        id: capture
+        shell: pwsh
+        run: |
+          ./tools/screenshots/captureAll.ps1 -Executable build/windows-x64/Release/AtomDL.exe -Capture build/windows-x64/tools/screenshots/Release/captureScreenshots.exe -OutputDirectory screenshots
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: AtomDL-screenshots
+          path: screenshots/*.png
+          if-no-files-found: ignore
+
+  publish:
+    needs: capture
+    if: >-
+      github.ref == 'refs/heads/main' && github.event_name != 'pull_request' &&
+      needs.capture.outputs.count != '' && needs.capture.outputs.count != '0'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/download-artifact@v4
+        with:
+          name: AtomDL-screenshots
+          path: captured
+      - name: Update repository screenshots
+        shell: bash
+        run: |
+          git fetch origin main
+          if [ "$(git rev-parse origin/main)" != "$GITHUB_SHA" ]; then
+            echo "A newer commit exists; skip stale screenshot publication."
+            exit 0
+          fi
+          mkdir -p screenshots
+          rm -f screenshots/*.png
+          cp captured/*.png screenshots/
+          git add -A -- screenshots/
+          if git diff --cached --quiet; then
+            echo "Screenshots unchanged."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore: update application screenshots"
+          git push origin HEAD:main

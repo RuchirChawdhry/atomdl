@@ -33,7 +33,7 @@ The experimental UI mailslot is `\\.\mailslot\AtomDL\UI-<PID>`. Its message is a
 - Run `ctest --preset release -V` for native control and existing mailslot tests.
 - Start AtomDL without arguments for the empty application.
 - Start AtomDL with `--demo` for the deterministic demonstration dataset.
-- Screenshot CI launches the application and exercises native controls. See the workflow artifacts.
+- The separate Screenshots workflow captures each scenario independently without running tests. See the repository screenshots directory or the workflow artifacts.
 - Windows Server 2022 is the CI environment. Windows 11 desktop validation is separate.
 
 ## Scope
