@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        experiment: [E022]
+        experiment: [E022, E023, E024, E025, E026, E027, E028, E029, E030, E031]
     steps:
       - uses: actions/checkout@v7.0.1
       - name: Configure
