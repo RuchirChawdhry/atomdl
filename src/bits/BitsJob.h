@@ -1,0 +1,29 @@
+#pragma once
+#include "BitsManager.h"
+#include <filesystem>
+#include <vector>
+#include <optional>
+
+namespace bits
+{
+class Job final
+{
+public:
+    static Job Create(Manager& manager, const std::wstring& name,
+        const std::wstring& url, const std::filesystem::path& destination,
+        BG_JOB_PRIORITY priority = BG_JOB_PRIORITY_FOREGROUND, bool noProxy = false);
+
+    void Resume();
+    void Suspend();
+    void Cancel();
+    void Complete();
+    void SetPriority(BG_JOB_PRIORITY priority);
+    GUID Id() const;
+    BG_JOB_STATE State() const;
+    IBackgroundCopyJob* Native() const { return job.Get(); }
+
+private:
+    explicit Job(Microsoft::WRL::ComPtr<IBackgroundCopyJob> value) : job(std::move(value)) {}
+    Microsoft::WRL::ComPtr<IBackgroundCopyJob> job;
+};
+}

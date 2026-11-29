@@ -1,5 +1,5 @@
 set(CMAKE_MFC_FLAG 0)
-add_library(AtomDLBits STATIC BitsManager.cpp)
+add_library(AtomDLBits STATIC BitsManager.cpp BitsJob.cpp)
 target_include_directories(AtomDLBits PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_definitions(AtomDLBits PUBLIC UNICODE _UNICODE)
 target_compile_options(AtomDLBits PRIVATE /W4 /permissive- /utf-8)
