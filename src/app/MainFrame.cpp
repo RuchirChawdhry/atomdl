@@ -17,6 +17,8 @@ BEGIN_MESSAGE_MAP(MainFrame, CFrameWnd)
     ON_COMMAND(ID_DOWNLOAD_PAUSE, &MainFrame::OnPause)
     ON_COMMAND(ID_DOWNLOAD_STOP, &MainFrame::OnStop)
     ON_COMMAND(ID_DOWNLOAD_RETRY, &MainFrame::OnRetry)
+    ON_COMMAND_RANGE(ID_BITS_PRIORITY_FOREGROUND, ID_BITS_PRIORITY_LOW, &MainFrame::OnPriority)
+    ON_UPDATE_COMMAND_UI_RANGE(ID_BITS_PRIORITY_FOREGROUND, ID_BITS_PRIORITY_LOW, &MainFrame::OnUpdatePriority)
     ON_COMMAND(ID_ADD_URL, &MainFrame::OnAddUrl)
     ON_COMMAND(ID_DOWNLOAD_REMOVE, &MainFrame::OnRemove)
     ON_UPDATE_COMMAND_UI_RANGE(ID_ADD_URL, ID_DOWNLOAD_FOLDER, &MainFrame::OnUpdateBackend)
@@ -186,6 +188,15 @@ void MainFrame::OnContextMenu(CWnd* window, CPoint point)
     popup.AppendMenu(MF_STRING | (CanCommand(ID_DOWNLOAD_PAUSE) ? MF_ENABLED : MF_GRAYED), ID_DOWNLOAD_PAUSE, L"Pause");
     popup.AppendMenu(MF_STRING | (CanCommand(ID_DOWNLOAD_STOP) ? MF_ENABLED : MF_GRAYED), ID_DOWNLOAD_STOP, L"Stop");
     popup.AppendMenu(MF_STRING | (CanCommand(ID_DOWNLOAD_RETRY) ? MF_ENABLED : MF_GRAYED), ID_DOWNLOAD_RETRY, L"Retry");
+    CMenu priorities;
+    priorities.CreatePopupMenu();
+    const auto selected = SelectedRecord();
+    const wchar_t* priorityNames[] = {L"Foreground", L"High", L"Normal", L"Low"};
+    for (UINT i = 0; i < 4; ++i)
+        priorities.AppendMenu(MF_STRING | (CanCommand(ID_BITS_PRIORITY_FOREGROUND + i) ? MF_ENABLED : MF_GRAYED) |
+            (selected && selected->bitsPriority == i ? MF_CHECKED : MF_UNCHECKED),
+            ID_BITS_PRIORITY_FOREGROUND + i, priorityNames[i]);
+    popup.AppendMenu(MF_POPUP, reinterpret_cast<UINT_PTR>(priorities.Detach()), L"Priority");
     popup.AppendMenu(MF_SEPARATOR);
     popup.AppendMenu(MF_STRING | (CanCommand(ID_DOWNLOAD_REMOVE) ? MF_ENABLED : MF_GRAYED), ID_DOWNLOAD_REMOVE, L"Remove");
     popup.AppendMenu(MF_STRING | MF_GRAYED, ID_DOWNLOAD_OPEN, L"Open file");
@@ -542,6 +553,9 @@ bool MainFrame::CanCommand(UINT id) const
     if (id == ID_DOWNLOAD_STOP)
         return record->bitsJobId && record->status != DownloadStatus::Completed &&
             record->status != DownloadStatus::Cancelled && record->bitsState != BG_JOB_STATE_TRANSFERRED;
+    if (id >= ID_BITS_PRIORITY_FOREGROUND && id <= ID_BITS_PRIORITY_LOW)
+        return record->bitsJobId && record->status != DownloadStatus::Completed &&
+            record->status != DownloadStatus::Cancelled && record->bitsState != BG_JOB_STATE_TRANSFERRED;
     if (id == ID_DOWNLOAD_RETRY)
         return (record->status == DownloadStatus::Failed || record->status == DownloadStatus::Cancelled) &&
             !record->destinationPath.empty();
@@ -617,4 +631,20 @@ void MainFrame::UpdateTransferSpeed()
         if (record.status == DownloadStatus::Downloading && rates.contains(id))
             rate += rates.at(id).rate;
     statusBar.SetSpeed(TransferRateText(rate));
+}
+
+void MainFrame::OnPriority(UINT id)
+{
+    if (!CanCommand(id)) return;
+    ipc::StorageCommand command;
+    command.operation = ipc::StorageOp::PriorityBits;
+    command.id = SelectedRecord()->id;
+    command.priority = static_cast<std::uint8_t>(id - ID_BITS_PRIORITY_FOREGROUND);
+    SendStorage(command);
+}
+void MainFrame::OnUpdatePriority(CCmdUI* command)
+{
+    command->Enable(CanCommand(command->m_nID));
+    const auto selected = SelectedRecord();
+    command->SetCheck(selected && selected->bitsPriority == command->m_nID - ID_BITS_PRIORITY_FOREGROUND);
 }
