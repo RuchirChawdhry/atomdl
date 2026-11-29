@@ -1,0 +1,5 @@
+add_executable(esentLifecycle lifecycle.cpp)
+target_link_libraries(esentLifecycle PRIVATE AtomDLStorage)
+target_compile_options(esentLifecycle PRIVATE /W4 /permissive- /utf-8)
+add_test(NAME esent.lifecycle COMMAND esentLifecycle)
+set_tests_properties(esent.lifecycle PROPERTIES TIMEOUT 60)
