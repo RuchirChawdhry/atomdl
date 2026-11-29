@@ -113,6 +113,14 @@ int wmain(int argc, wchar_t** argv)
         if (mode == L"baseline") { Baseline(false, 4000); Baseline(true, 128); }
         else if (mode == L"capacity") Capacity();
         else if (mode == L"concurrent") Concurrent();
+        else if (mode == L"buckets")
+        {
+            Require(argc == 3, "Bucket count");
+            const DWORD buckets = std::stoul(argv[2]);
+            Require(InitAtomTable(buckets), "InitAtomTable");
+            std::cout << "requested_buckets=" << buckets << '\n';
+            Baseline(false, 8000);
+        }
         else throw std::runtime_error("Unknown mode");
         return 0;
     }
