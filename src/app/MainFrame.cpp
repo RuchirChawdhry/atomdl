@@ -14,6 +14,7 @@ BEGIN_MESSAGE_MAP(MainFrame, CFrameWnd)
     ON_COMMAND(ID_VIEW_REFRESH, &MainFrame::OnRefresh)
     ON_COMMAND(ID_VIEW_COLUMNS, &MainFrame::OnColumns)
     ON_COMMAND(ID_DOWNLOAD_START, &MainFrame::OnStart)
+    ON_COMMAND(ID_DOWNLOAD_PAUSE, &MainFrame::OnPause)
     ON_COMMAND(ID_ADD_URL, &MainFrame::OnAddUrl)
     ON_COMMAND(ID_DOWNLOAD_REMOVE, &MainFrame::OnRemove)
     ON_UPDATE_COMMAND_UI_RANGE(ID_ADD_URL, ID_DOWNLOAD_FOLDER, &MainFrame::OnUpdateBackend)
@@ -180,7 +181,7 @@ void MainFrame::OnContextMenu(CWnd* window, CPoint point)
     CMenu popup;
     popup.CreatePopupMenu();
     popup.AppendMenu(MF_STRING | (CanCommand(ID_DOWNLOAD_START) ? MF_ENABLED : MF_GRAYED), ID_DOWNLOAD_START, L"Start");
-    popup.AppendMenu(MF_STRING | MF_GRAYED, ID_DOWNLOAD_PAUSE, L"Pause");
+    popup.AppendMenu(MF_STRING | (CanCommand(ID_DOWNLOAD_PAUSE) ? MF_ENABLED : MF_GRAYED), ID_DOWNLOAD_PAUSE, L"Pause");
     popup.AppendMenu(MF_STRING | MF_GRAYED, ID_DOWNLOAD_STOP, L"Stop");
     popup.AppendMenu(MF_STRING | MF_GRAYED, ID_DOWNLOAD_RETRY, L"Retry");
     popup.AppendMenu(MF_SEPARATOR);
@@ -525,7 +526,11 @@ bool MainFrame::CanCommand(UINT id) const
     const auto record = SelectedRecord();
     if (!record) return false;
     if (id == ID_DOWNLOAD_START)
-        return !record->bitsJobId && record->status == DownloadStatus::Queued;
+        return (!record->bitsJobId && !record->dateStarted && record->status == DownloadStatus::Queued) ||
+            (record->bitsJobId && record->status == DownloadStatus::Paused);
+    if (id == ID_DOWNLOAD_PAUSE)
+        return record->bitsJobId && (record->status == DownloadStatus::Downloading ||
+            record->status == DownloadStatus::Queued) && record->bitsState != BG_JOB_STATE_TRANSFERRED;
     return false;
 }
 
@@ -533,6 +538,11 @@ void MainFrame::OnStart()
 {
     if (!CanCommand(ID_DOWNLOAD_START)) return;
     storage::DownloadRecord record = *SelectedRecord();
+    if (record.bitsJobId)
+    {
+        SendSelected(ipc::StorageOp::ResumeBits);
+        return;
+    }
     try
     {
         const auto destination = SelectDownloadDestination(GetSafeHwnd(), record.filename, record.destinationPath);
@@ -548,4 +558,18 @@ void MainFrame::OnStart()
         const CStringA detail(error.what());
         statusBar.SetPaneText(0, CString(detail));
     }
+}
+
+void MainFrame::SendSelected(ipc::StorageOp operation)
+{
+    const auto record = SelectedRecord();
+    if (!record) return;
+    ipc::StorageCommand command;
+    command.operation = operation;
+    command.id = record->id;
+    SendStorage(command);
+}
+void MainFrame::OnPause()
+{
+    if (CanCommand(ID_DOWNLOAD_PAUSE)) SendSelected(ipc::StorageOp::SuspendBits);
 }

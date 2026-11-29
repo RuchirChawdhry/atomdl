@@ -36,6 +36,8 @@ protected:
     afx_msg void OnRefresh();
     afx_msg void OnColumns();
     afx_msg void OnStart();
+    afx_msg void OnPause();
+    void SendSelected(ipc::StorageOp operation);
     afx_msg void OnAddUrl();
     afx_msg void OnRemove();
     afx_msg void OnUpdateBackend(CCmdUI* command);
