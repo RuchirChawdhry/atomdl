@@ -30,7 +30,7 @@ No reply, acknowledgement, retry or fallback. Report the number of datagrams, by
 
 Acceptance: Each script exits successfully and the receiver obtains its exact payload. A failure is recorded as an experimental result.
 
-Results: Pending Windows CI.
+Results: [CI run 46269797235](https://github.com/RuchirChawdhry/atomdl/actions/runs/46269797235), Windows Server 2022. PowerShell: 1 datagram, 17 bytes, exact payload, no read error, 3.50 s test duration. JScript: 1 datagram, 14 bytes, exact payload, no read error, 0.09 s test duration. All four tests passed.
 
 ## M007: Native control updates
 
@@ -38,7 +38,7 @@ Create a real MFC list view and progress bar. Send the value 63 to a local mails
 
 Acceptance: list displays 63% and the standard progress control reports 63. No custom drawing, application-defined Windows messages or acknowledgements. This test waits explicitly; continuous GUI event-loop integration belongs to M006.
 
-Results: Pending Windows CI.
+Results: [CI run 46269873250](https://github.com/RuchirChawdhry/atomdl/actions/runs/46269873250), Windows Server 2022. Both native control values matched; test passed in 0.01 s. All five tests passed. Burst throughput was 1,193,920 messages/s with no missing, malformed or out-of-order messages.
 
 ## M006: MFC event-loop integration
 
