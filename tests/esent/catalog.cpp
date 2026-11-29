@@ -40,6 +40,18 @@ int main()
             row.type != ipc::CatalogEventType::Record || row.record != command.record ||
             Next(mailbox).type != ipc::CatalogEventType::End)
             return 1;
+        command.operation = ipc::StorageOp::Query;
+        command.query.status = static_cast<std::uint8_t>(DownloadStatus::Completed);
+        ipc::Send(worker.Slot().c_str(), ipc::Encode(command));
+        const ipc::CatalogEvent filtered = Next(mailbox);
+        if (filtered.type != ipc::CatalogEventType::Begin || filtered.query != command.query ||
+            filtered.total != 1 || Next(mailbox).type != ipc::CatalogEventType::End)
+            return 1;
+        command.query.status = static_cast<std::uint8_t>(DownloadStatus::Queued);
+        ipc::Send(worker.Slot().c_str(), ipc::Encode(command));
+        if (Next(mailbox).query != command.query || Next(mailbox).record.id != 1 ||
+            Next(mailbox).type != ipc::CatalogEventType::End)
+            return 1;
         command.operation = ipc::StorageOp::Delete;
         command.id = 1;
         ipc::Send(worker.Slot().c_str(), ipc::Encode(command));
@@ -47,7 +59,7 @@ int main()
         if (removed.type != ipc::CatalogEventType::Begin || removed.total != 0 ||
             Next(mailbox).type != ipc::CatalogEventType::End)
             return 1;
-        std::cout << "catalog_empty_insert_delete=passed unicode=passed\n";
+        std::cout << "catalog_empty_insert_delete=passed unicode=passed indexed_category=passed\n";
         return 0;
     }
     catch (const std::exception& error)

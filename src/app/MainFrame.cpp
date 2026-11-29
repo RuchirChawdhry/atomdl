@@ -127,7 +127,13 @@ void MainFrame::OnColumnClick(NMHDR* header, LRESULT* result)
 
 void MainFrame::OnCategoryChanged(NMHDR*, LRESULT* result)
 {
-    if (downloads.GetSafeHwnd() != nullptr)
+    if (!storageSlot.empty())
+    {
+        catalogQuery.status = static_cast<std::uint8_t>(categories.Selected());
+        receivingCatalog = false;
+        RequestCatalog();
+    }
+    else if (downloads.GetSafeHwnd() != nullptr)
         downloads.SetCategory(categories.Selected());
     *result = 0;
 }
@@ -209,7 +215,10 @@ void MainFrame::OnUpdateBar(CCmdUI* command)
 
 void MainFrame::OnRefresh()
 {
-    downloads.Refresh();
+    if (!storageSlot.empty())
+        RequestCatalog();
+    else
+        downloads.Refresh();
 }
 
 void MainFrame::OnColumns()
