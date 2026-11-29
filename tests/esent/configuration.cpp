@@ -61,7 +61,15 @@ void Dump(const char* stage, JET_SESID session = 0)
     const JET_ERR result = JetGetSystemParameterW(0, session, JET_paramRecovery, nullptr, recovery, sizeof(recovery));
     std::cout << "parameter stage=" << stage << " name=Recovery jet=" << result;
     if (result >= 0)
-        std::cout << " value=" << (std::wstring_view(recovery) == L"On" ? "On" : "Off/other");
+    {
+        // The setting is an engine-defined string. Preserve its spelling.
+        for (const wchar_t* character = recovery; *character; ++character)
+        {
+            if (character == recovery)
+                std::cout << " value=";
+            std::cout << static_cast<char>(*character);
+        }
+    }
     std::cout << '\n';
 }
 
