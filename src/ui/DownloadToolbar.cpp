@@ -1,5 +1,6 @@
 #include "DownloadToolbar.h"
 #include "../../resources/resource.h"
+#include <afxcmn.h>
 #include <commctrl.h>
 
 bool DownloadToolbar::CreateBar(CWnd* parent)

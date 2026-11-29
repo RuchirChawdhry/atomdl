@@ -1,5 +1,6 @@
 #include "ViewToolbar.h"
 #include "../../resources/resource.h"
+#include <afxcmn.h>
 #include <commctrl.h>
 
 bool ViewToolbar::CreateBar(CWnd* parent)
