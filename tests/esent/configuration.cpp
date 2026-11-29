@@ -265,11 +265,65 @@ int Benchmark(const Profile& profile, int count, const DatabasePaths& paths)
     return 0;
 }
 
+int CrashChild(const Profile& profile, const wchar_t* root, const wchar_t* eventName)
+{
+    if (!Apply(profile))
+        return 2;
+    HANDLE event = OpenEventW(EVENT_MODIFY_STATE, FALSE, eventName);
+    Require(event != nullptr, "Open crash event");
+    EsentDatabase database(DatabasePaths::Create(root));
+    storage::DownloadStore store(database);
+    storage::DownloadRecord marker = PersistentSample(0);
+    marker.id = store.Insert(marker);
+    storage::StorageTransaction pending(database.Session());
+    marker.status = DownloadStatus::Failed;
+    marker.errorCode = 42;
+    Require(store.Update(marker), "Pending update");
+    Require(store.Insert(PersistentSample(1)) > 0, "Pending insert");
+    Require(SetEvent(event) != FALSE, "Signal pending transaction");
+    CloseHandle(event);
+    Sleep(INFINITE);
+    return 1;
+}
+
+void Recovery(const wchar_t* executable, const std::string& name, const DatabasePaths& paths, int count)
+{
+    const std::wstring eventName = L"Local\\AtomDL-ConfigRecovery-" + std::to_wstring(GetCurrentProcessId());
+    HANDLE event = CreateEventW(nullptr, TRUE, FALSE, eventName.c_str());
+    Require(event != nullptr, "Create crash event");
+    const std::wstring profileName(name.begin(), name.end());
+    ChildProcess child(executable, L"--crash " + profileName + L" \"" + paths.root.wstring() + L"\" \"" + eventName + L"\"");
+    HANDLE handles[] = {event, child.Handle()};
+    const DWORD result = WaitForMultipleObjects(2, handles, FALSE, 120000);
+    CloseHandle(event);
+    Require(result == WAIT_OBJECT_0, "Crash child did not reach open transaction");
+    child.Kill();
+    const auto start = Clock::now();
+    EsentDatabase database(paths);
+    const double openMs = Ms(start);
+    {
+        storage::DownloadStore store(database);
+        const auto records = store.Enumerate();
+        Require(records.size() == static_cast<std::size_t>(count + 1), "Recovery catalog count");
+        storage::DownloadRecord expected = PersistentSample(0);
+        expected.id = records.back().id;
+        Require(records.back() == expected, "Durable marker and rollback");
+    }
+    database.Close();
+    std::cout << "recovery_open_ms=" << openMs << " committed_survived=1 pending_rolled_back=1\n";
+    Footprint(paths.root, "recovered");
+}
+
 int wmain(int argc, wchar_t** argv)
 {
     std::cout << std::unitbuf << std::fixed << std::setprecision(3);
     try
     {
+        if (argc == 5 && std::wstring_view(argv[1]) == L"--crash")
+        {
+            const std::wstring wide(argv[2]);
+            return CrashChild(Configuration(std::string(wide.begin(), wide.end())), argv[3], argv[4]);
+        }
         Require(argc == 3, "Usage: esentConfiguration profile record-count");
         const std::wstring wide(argv[1]);
         const std::string name(wide.begin(), wide.end());
@@ -286,9 +340,14 @@ int wmain(int argc, wchar_t** argv)
         }
         Dump("configured");
         const TestDirectory directory(L"configuration");
-        const int result = Benchmark(profile, count, DatabasePaths::Create(directory.path));
+        const DatabasePaths paths = DatabasePaths::Create(directory.path);
+        const int result = Benchmark(profile, count, paths);
         if (result == 0)
+        {
+            if (profile.recovery)
+                Recovery(argv[0], name, paths, count);
             std::cout << "outcome=passed\n";
+        }
         return result;
     }
     catch (const std::exception& error)

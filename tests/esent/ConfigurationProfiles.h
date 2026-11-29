@@ -28,5 +28,11 @@ inline Profile Configuration(const std::string& name)
     Profile profile;
     if (name == "default")
         return profile;
+    if (name == "legacy" || name == "small")
+    {
+        profile.parameters = {PARAM(Configuration, name == "small" ? 0 : 1)};
+        profile.recovery = true;
+        return profile;
+    }
     throw std::runtime_error("Unknown configuration: " + name);
 }

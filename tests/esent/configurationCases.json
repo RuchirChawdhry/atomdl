@@ -5,5 +5,37 @@
       "records": 10000,
       "repeats": 2
     }
+  ],
+  "E023": [
+    {
+      "profile": "default",
+      "records": 10000,
+      "repeats": 2
+    },
+    {
+      "profile": "default",
+      "records": 100000,
+      "repeats": 2
+    },
+    {
+      "profile": "legacy",
+      "records": 10000,
+      "repeats": 2
+    },
+    {
+      "profile": "legacy",
+      "records": 100000,
+      "repeats": 2
+    },
+    {
+      "profile": "small",
+      "records": 10000,
+      "repeats": 2
+    },
+    {
+      "profile": "small",
+      "records": 100000,
+      "repeats": 2
+    }
   ]
 }
