@@ -29,7 +29,7 @@ jobs:
       - name: Configure screenshot build
         run: cmake --preset windows-x64 -DBUILD_TESTING=OFF -DBUILD_SCREENSHOTS=ON
       - name: Build application and capture utility
-        run: cmake --build --preset release --parallel --target AtomDL captureScreenshots
+        run: cmake --build --preset release --parallel --target AtomDL AtomInspector captureScreenshots
       - name: Capture screenshots
         id: capture
         shell: pwsh

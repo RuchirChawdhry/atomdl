@@ -10,7 +10,7 @@ $Capture = [IO.Path]::GetFullPath($Capture)
 $OutputDirectory = [IO.Path]::GetFullPath($OutputDirectory)
 New-Item -ItemType Directory -Force -Path $OutputDirectory | Out-Null
 
-foreach ($scenario in 1..25) {
+foreach ($scenario in 1..26) {
     $prefix = '{0:00}-' -f $scenario
     Get-ChildItem -Path $OutputDirectory -Filter "$prefix*.png" | Remove-Item -Force
     try {

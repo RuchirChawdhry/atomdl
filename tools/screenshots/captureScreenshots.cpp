@@ -11,6 +11,7 @@
 #include "DownloadStore.h"
 #include "BitsWorker.h"
 #include "BitsJob.h"
+#include "WindowProperties.h"
 #include <memory>
 
 namespace
@@ -467,15 +468,17 @@ int wmain(int argc, wchar_t** argv)
 {
     if (argc != 4)
     {
-        std::cerr << "Usage: captureScreenshots <AtomDL.exe> <output-directory> <scenario 1-25>\n";
+        std::cerr << "Usage: captureScreenshots <AtomDL.exe> <output-directory> <scenario 1-26>\n";
         return 1;
     }
 
     const int scenario = _wtoi(argv[3]);
-    if (scenario < 1 || scenario > 25)
+    if (scenario < 1 || scenario > 26)
         return 1;
 
     PROCESS_INFORMATION process{};
+    PROCESS_INFORMATION inspector{};
+    HWND inspectorWindow = nullptr;
     HANDLE sender = INVALID_HANDLE_VALUE;
     ULONG_PTR gdiplus = 0;
     HWND window = nullptr;
@@ -500,7 +503,7 @@ int wmain(int argc, wchar_t** argv)
             catalogRoot = std::filesystem::temp_directory_path() /
                 (L"AtomDL-screenshot-" + std::to_wstring(GetCurrentProcessId()) +
                  L"-" + std::to_wstring(GetTickCount64()));
-            if (scenario >= 20)
+            if (scenario >= 20 && scenario <= 25)
             {
                 server = std::make_unique<HttpServer>(16 * 1024 * 1024, scenario == 22 ? 0 : 25);
                 bitsRecord = SeedBits(catalogRoot, *server, scenario == 23);
@@ -522,7 +525,21 @@ int wmain(int argc, wchar_t** argv)
             Require(sender != INVALID_HANDLE_VALUE, "Open UI mailslot");
         }
 
-        if (scenario >= 20)
+        if (scenario == 26)
+        {
+            WaitForRows(GetDlgItem(window, IDC_DOWNLOADS), 7);
+            const auto components = atoms::Discover();
+            Require(std::any_of(components.begin(), components.end(), [&process](const atoms::Component& item) {
+                return item.process == process.dwProcessId && item.role == L"AtomDL.MainFrame";
+            }), "Global atom discovery unavailable; do not capture an empty inspector as success");
+            const std::filesystem::path executable = std::filesystem::path(argv[1]).parent_path() / L"AtomInspector.exe";
+            std::wstring arguments = L"\"" + executable.wstring() + L"\"";
+            Require(CreateProcessW(executable.c_str(), arguments.data(), nullptr, nullptr, FALSE, 0,
+                nullptr, nullptr, &startup, &inspector), "Launch Atom Inspector");
+            inspectorWindow = WaitForDialog(inspector.dwProcessId, L"Atom Inspector");
+            CaptureState(inspectorWindow, argv[2], L"26-atom-inspector.png");
+        }
+        else if (scenario >= 20)
             CaptureBits(window, process.hProcess, scenario, argv[2], bitsRecord);
         else
             CaptureScenario(window, sender, scenario, argv[2]);
@@ -533,6 +550,14 @@ int wmain(int argc, wchar_t** argv)
         std::cerr << "Screenshot " << scenario << ": " << error.what() << '\n';
     }
 
+    if (inspector.hProcess)
+    {
+        if (inspectorWindow) PostMessageW(inspectorWindow, WM_CLOSE, 0, 0);
+        if (WaitForSingleObject(inspector.hProcess, 3000) != WAIT_OBJECT_0)
+            TerminateProcess(inspector.hProcess, 1);
+        CloseHandle(inspector.hThread);
+        CloseHandle(inspector.hProcess);
+    }
     if (sender != INVALID_HANDLE_VALUE)
         CloseHandle(sender);
     if (process.hProcess != nullptr)
