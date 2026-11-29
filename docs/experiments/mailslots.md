@@ -21,3 +21,13 @@ Acceptance: 10,000 messages sent and received in order, with no missing or malfo
 Results: Windows Server 2022, [CI run 46269276182](https://github.com/RuchirChawdhry/atomdl/actions/runs/46269276182). Attempted, sent and received: 10,000 each. Missing, malformed, out-of-order, read errors and write errors: 0 each. Elapsed: 0.0099036 s. Throughput: 1,009,730 messages/s. All three existing CI runs passed. This is a single-writer, single-reader, four-byte workload.
 
 M002–M005 are intentionally skipped. Continue with M008, M007 and M006.
+
+## M008: External scripting
+
+Launch a separate Windows PowerShell process and a separate WSH JScript process. Each sends an ASCII payload to a test-owned local mailslot. PowerShell invokes the native API via P/Invoke. JScript uses FileSystemObject append mode. Read all queued datagrams and compare the exact concatenated payload.
+
+No reply, acknowledgement, retry or fallback. Report the number of datagrams, bytes and payload for each script.
+
+Acceptance: Each script exits successfully and the receiver obtains its exact payload. A failure is recorded as an experimental result.
+
+Results: Pending Windows CI.
