@@ -93,5 +93,12 @@ inline Profile Configuration(const std::string& name)
             profile.parameters.push_back(PARAM(LogFileCreateAsynch, name == "logasync-1"));
         return profile;
     }
+    if (name.starts_with("checkpoint-"))
+    {
+        profile.parameters = {PARAM(EnableAdvanced, 1),
+                              PARAM(CheckpointDepthMax, std::stoul(name.substr(11)) * 1024)};
+        profile.recovery = true;
+        return profile;
+    }
     throw std::runtime_error("Unknown configuration: " + name);
 }

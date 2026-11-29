@@ -244,5 +244,37 @@
       "records": 10000,
       "repeats": 2
     }
+  ],
+  "E030": [
+    {
+      "profile": "default",
+      "records": 10000,
+      "repeats": 2
+    },
+    {
+      "profile": "checkpoint-64",
+      "records": 10000,
+      "repeats": 2
+    },
+    {
+      "profile": "checkpoint-1024",
+      "records": 10000,
+      "repeats": 2
+    },
+    {
+      "profile": "checkpoint-4096",
+      "records": 10000,
+      "repeats": 2
+    },
+    {
+      "profile": "checkpoint-16384",
+      "records": 10000,
+      "repeats": 2
+    },
+    {
+      "profile": "checkpoint-65536",
+      "records": 10000,
+      "repeats": 2
+    }
   ]
 }
