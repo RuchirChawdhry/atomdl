@@ -11,3 +11,5 @@ add_test(NAME mailslot.external.jscript COMMAND mailslotScript jscript "${CMAKE_
 set_tests_properties(mailslot.external.powershell mailslot.external.jscript PROPERTIES TIMEOUT 30)
 
 add_subdirectory(esent)
+
+add_subdirectory(bits)

@@ -1,0 +1,5 @@
+add_executable(bitsService service.cpp)
+target_link_libraries(bitsService PRIVATE AtomDLBits advapi32 version)
+target_compile_options(bitsService PRIVATE /W4 /permissive- /utf-8)
+add_test(NAME bits.service COMMAND bitsService)
+set_tests_properties(bits.service PROPERTIES TIMEOUT 60)
