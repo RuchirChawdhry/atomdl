@@ -62,6 +62,31 @@ int wmain(int argc, wchar_t** argv)
         Require(atoms::Read(frame.window, L"AtomDL.SchemaVersion") == 2, "Schema");
         Require(atoms::Endpoints(frame).size() == 5, "Five actual endpoints");
         WaitValue(frame.window, L"AtomDL.VisibleRows", 1);
+        if (mode == L"state")
+        {
+            HWND list = GetDlgItem(frame.window, IDC_DOWNLOADS);
+            HWND tree = GetDlgItem(frame.window, IDC_CATEGORIES);
+            LVITEMW item{};
+            item.stateMask = LVIS_SELECTED;
+            item.state = LVIS_SELECTED;
+            void* remote = VirtualAllocEx(app.Handle(), nullptr, sizeof(item), MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+            Require(remote != nullptr, "Remote selection");
+            Require(WriteProcessMemory(app.Handle(), remote, &item, sizeof(item), nullptr), "Selection item");
+            Require(SendMessageW(list, LVM_SETITEMSTATE, 0, reinterpret_cast<LPARAM>(remote)), "Select native row");
+            VirtualFreeEx(app.Handle(), remote, 0, MEM_RELEASE);
+            WaitValue(frame.window, L"AtomDL.SelectedDownload", 1);
+            WaitValue(frame.window, L"AtomDL.SelectionCount", 1);
+            const HTREEITEM root = reinterpret_cast<HTREEITEM>(SendMessageW(tree, TVM_GETNEXTITEM, TVGN_ROOT, 0));
+            const HTREEITEM queued = reinterpret_cast<HTREEITEM>(SendMessageW(tree, TVM_GETNEXTITEM, TVGN_CHILD,
+                reinterpret_cast<LPARAM>(root)));
+            SendMessageW(tree, TVM_SELECTITEM, TVGN_CARET, reinterpret_cast<LPARAM>(queued));
+            WaitValue(frame.window, L"AtomDL.ActiveCategory", 1);
+            PostMessageW(frame.window, WM_COMMAND, ID_VIEW_CATEGORIES, 0);
+            WaitValue(frame.window, L"AtomDL.SidebarVisible", 0);
+            PostMessageW(frame.window, WM_COMMAND, ID_VIEW_CATEGORIES, 0);
+            WaitValue(frame.window, L"AtomDL.SidebarVisible", 1);
+            std::cout << "native_state_consistency=passed\n";
+        }
         std::cout << "native_component_discovery=passed count=" << count << " endpoints=5\n";
         PostMessageW(frame.window, WM_CLOSE, 0, 0);
         app.Wait();

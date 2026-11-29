@@ -46,3 +46,5 @@ target_link_libraries(atomApplication PRIVATE AtomDLAtoms AtomDLStorage comctl32
 target_compile_options(atomApplication PRIVATE /W4 /permissive- /utf-8)
 add_test(NAME atoms.introspection COMMAND atomApplication $<TARGET_FILE:AtomDL> discovery)
 set_tests_properties(atoms.introspection PROPERTIES TIMEOUT 60 SKIP_RETURN_CODE 77)
+add_test(NAME atoms.state COMMAND atomApplication $<TARGET_FILE:AtomDL> state)
+set_tests_properties(atoms.state PROPERTIES TIMEOUT 60 SKIP_RETURN_CODE 77)
