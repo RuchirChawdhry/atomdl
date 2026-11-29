@@ -1,5 +1,8 @@
 #include "DownloadList.h"
 #include <shellapi.h>
+#include <algorithm>
+#include <numeric>
+#include <utility>
 
 bool DownloadList::CreateTable(CWnd* parent)
 {
@@ -20,8 +23,10 @@ bool DownloadList::CreateTable(CWnd* parent)
         DestroyIcon(info.hIcon);
     }
     SetImageList(&icons, LVSIL_SMALL);
-    InsertItem(0, L"Mailslot experiment", 0);
-    SetItemText(0, 3, L"0%");
+    DownloadRecord sample;
+    sample.cells[0] = L"Mailslot experiment";
+    sample.cells[3] = L"0%";
+    SetRecords({sample});
     return true;
 }
 
@@ -29,12 +34,87 @@ void DownloadList::ApplyProgress(std::uint32_t progress)
 {
     CString text;
     text.Format(L"%u%%", static_cast<unsigned int>(progress));
-    SetItemText(0, 3, text);
+    if (records.empty())
+        return;
+    records[0].cells[3] = text;
+    records[0].numeric[2] = progress;
+    Refresh();
 }
 
 bool DownloadList::HasProgress(std::uint32_t progress) const
 {
     CString text;
     text.Format(L"%u%%", static_cast<unsigned int>(progress));
-    return GetItemText(0, 3) == text;
+    return !records.empty() && records[0].cells[3] == text;
+}
+
+void DownloadList::SetRecords(std::vector<DownloadRecord> values)
+{
+    records = std::move(values);
+    Refresh();
+}
+
+void DownloadList::SortBy(int column)
+{
+    if (sortColumn == column)
+        ascending = !ascending;
+    else
+    {
+        sortColumn = column;
+        ascending = true;
+    }
+    Refresh();
+}
+
+void DownloadList::Refresh()
+{
+    std::vector<std::size_t> order(records.size());
+    std::iota(order.begin(), order.end(), std::size_t{0});
+    if (sortColumn >= 0)
+        std::stable_sort(order.begin(), order.end(), [this](std::size_t a, std::size_t b)
+        {
+            const DownloadRecord& left = records[a];
+            const DownloadRecord& right = records[b];
+            int comparison = 0;
+            if (sortColumn >= 1 && sortColumn <= 5)
+            {
+                const std::uint64_t x = left.numeric[sortColumn - 1];
+                const std::uint64_t y = right.numeric[sortColumn - 1];
+                comparison = x < y ? -1 : x > y ? 1 : 0;
+            }
+            else
+                comparison = left.cells[sortColumn].CompareNoCase(right.cells[sortColumn]);
+            return ascending ? comparison < 0 : comparison > 0;
+        });
+
+    std::vector<DWORD_PTR> selected;
+    POSITION position = GetFirstSelectedItemPosition();
+    while (position)
+        selected.push_back(GetItemData(GetNextSelectedItem(position)));
+
+    SetRedraw(FALSE);
+    DeleteAllItems();
+    for (const std::size_t index : order)
+    {
+        const DownloadRecord& record = records[index];
+        const int row = InsertItem(GetItemCount(), record.cells[0], 0);
+        SetItemData(row, static_cast<DWORD_PTR>(index));
+        for (int column = 1; column < 9; ++column)
+            SetItemText(row, column, record.cells[column]);
+        if (std::find(selected.begin(), selected.end(), index) != selected.end())
+            SetItemState(row, LVIS_SELECTED, LVIS_SELECTED);
+    }
+    SetRedraw(TRUE);
+    Invalidate();
+}
+
+int DownloadList::RecordCount() const
+{
+    return static_cast<int>(records.size());
+}
+
+int DownloadList::ActiveCount() const
+{
+    return static_cast<int>(std::count_if(records.begin(), records.end(),
+        [](const DownloadRecord& record) { return record.category == Category::Downloading; }));
 }

@@ -4,6 +4,7 @@
 
 BEGIN_MESSAGE_MAP(MainFrame, CFrameWnd)
     ON_WM_SIZE()
+    ON_NOTIFY(LVN_COLUMNCLICK, IDC_DOWNLOADS, &MainFrame::OnColumnClick)
     ON_COMMAND(ID_FILE_QUIT, &MainFrame::OnQuit)
     ON_COMMAND(ID_HELP_ABOUT, &MainFrame::OnAbout)
 END_MESSAGE_MAP()
@@ -95,4 +96,11 @@ void MainFrame::ResizeSidebar(int width)
 {
     sidebarWidth = (std::max)(100, width);
     LayoutContent();
+}
+
+void MainFrame::OnColumnClick(NMHDR* header, LRESULT* result)
+{
+    const NMLISTVIEW* change = reinterpret_cast<NMLISTVIEW*>(header);
+    downloads.SortBy(change->iSubItem);
+    *result = 0;
 }
