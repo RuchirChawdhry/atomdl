@@ -4,6 +4,7 @@
 
 BEGIN_MESSAGE_MAP(MainFrame, CFrameWnd)
     ON_WM_SIZE()
+    ON_WM_CONTEXTMENU()
     ON_NOTIFY(TVN_SELCHANGED, IDC_CATEGORIES, &MainFrame::OnCategoryChanged)
     ON_NOTIFY(LVN_COLUMNCLICK, IDC_DOWNLOADS, &MainFrame::OnColumnClick)
     ON_COMMAND(ID_FILE_QUIT, &MainFrame::OnQuit)
@@ -111,4 +112,31 @@ void MainFrame::OnCategoryChanged(NMHDR*, LRESULT* result)
     if (downloads.GetSafeHwnd() != nullptr)
         downloads.SetCategory(categories.Selected());
     *result = 0;
+}
+
+void MainFrame::OnContextMenu(CWnd* window, CPoint point)
+{
+    if (window == nullptr || window->GetSafeHwnd() != downloads.GetSafeHwnd() ||
+        downloads.GetSelectedCount() == 0)
+        return;
+    if (point.x == -1 && point.y == -1)
+    {
+        const int row = downloads.GetNextItem(-1, LVNI_SELECTED);
+        CRect bounds;
+        downloads.GetItemRect(row, &bounds, LVIR_BOUNDS);
+        point = bounds.CenterPoint();
+        downloads.ClientToScreen(&point);
+    }
+
+    CMenu popup;
+    popup.CreatePopupMenu();
+    popup.AppendMenu(MF_STRING | MF_GRAYED, ID_DOWNLOAD_START, L"Start");
+    popup.AppendMenu(MF_STRING | MF_GRAYED, ID_DOWNLOAD_PAUSE, L"Pause");
+    popup.AppendMenu(MF_STRING | MF_GRAYED, ID_DOWNLOAD_STOP, L"Stop");
+    popup.AppendMenu(MF_STRING | MF_GRAYED, ID_DOWNLOAD_RETRY, L"Retry");
+    popup.AppendMenu(MF_SEPARATOR);
+    popup.AppendMenu(MF_STRING | MF_GRAYED, ID_DOWNLOAD_REMOVE, L"Remove");
+    popup.AppendMenu(MF_STRING | MF_GRAYED, ID_DOWNLOAD_OPEN, L"Open file");
+    popup.AppendMenu(MF_STRING | MF_GRAYED, ID_DOWNLOAD_FOLDER, L"Open containing folder");
+    popup.TrackPopupMenu(TPM_LEFTALIGN | TPM_RIGHTBUTTON, point.x, point.y, this);
 }
