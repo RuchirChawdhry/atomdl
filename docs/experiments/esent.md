@@ -80,3 +80,60 @@ The end-to-end test exercises the same URL parser and insertion path as Add URL,
 - Category selection uses ByStatus; date and byte sorting uses native indexes. Combined filtering and sorting intersects the matching ID set with native index order. Global counts currently enumerate the full catalog. Optimization and larger workloads are deferred.
 - Add URL parses an HTTP/HTTPS URL with WinHttpCrackUrl only; it does not contact the network. Destination and unknown size remain unset until transfer support. Remove deletes database entries, not files.
 - Demo mode remains independent of the persistent catalog. Unsupported sort columns use the existing UI sort. Transfer commands remain disabled.
+
+## E017: Cross-process persistence
+
+Independent writer and reader processes compare all fields of two records. Unicode URLs, filenames and paths, a 12,000-character URL suffix, 64-bit byte counts, nullable values and timestamps survive restart exactly. [CI 46277571323](https://github.com/RuchirChawdhry/atomdl/actions/runs/46277571323).
+
+## E018: Abrupt process termination
+
+A child commits one record, starts an outer transaction, changes that record and inserts a second. It signals a test-only event after reading its own uncommitted write. The parent calls TerminateProcess and waits for termination. A fresh ESENT instance opens the database with its original logs and checkpoint.
+
+The original committed record survived exactly. The pending insertion and update rolled back. Recovery and opening took 873.058 ms in [CI 46277580775](https://github.com/RuchirChawdhry/atomdl/actions/runs/46277580775) and 330.149 ms in [CI 46277629774](https://github.com/RuchirChawdhry/atomdl/actions/runs/46277629774). No custom recovery mechanism was necessary. This is a process-termination test, not a machine power-loss or storage-device failure test.
+
+## E019: ESENT performance baseline
+
+[CI 46277629774](https://github.com/RuchirChawdhry/atomdl/actions/runs/46277629774), Windows Server 2022, MSVC Release x64. Default ESENT parameters. Two separate temporary databases in the same benchmark process; the 100k run follows the 10k run. Each record has representative URL, filename, destination, status, bytes and timestamp fields. Insertions use an outer transaction per 1,000 records. Random lookup uses a deterministic shuffled primary-key sequence. Enumeration materializes typed records in a vector. Status range returns half the dataset. Updates each use an individual durable transaction.
+
+| Operation | 10,000 rows (ms) | 100,000 rows (ms) |
+| --- | ---: | ---: |
+| Insert all | 1328.986 | 8845.244 |
+| Lookup all by primary key | 472.767 | 4080.075 |
+| Enumerate all | 35.692 | 284.526 |
+| Enumerate completed range | 50.750 | 155.067 |
+| 1,000 individual updates | 2747.179 | 2846.049 |
+| Database file bytes after close | 5242880 | 40894464 |
+
+| Working set sample (bytes) | 10,000 | 100,000 |
+| --- | ---: | ---: |
+| Before open | 3538944 | 7073792 |
+| After open | 8425472 | 9072640 |
+| After insert | 10756096 | 25231360 |
+| Full enumeration | 17289216 | 84037632 |
+| After updates | 13606912 | 46133248 |
+| Peak working set observed | 18317312 | 98320384 |
+| Private bytes during enumeration | 14569472 | 107147264 |
+
+These are single-run measurements of the benchmark process, including C++ record allocations. They are not measurements of ESENT alone, complete GUI latency, mailslot throughput or device-independent guarantees. Batched insertion and individually committed update are different workloads. The 100k run enumerated 351,461 records/s; individual durable updates were about 351/s. Full catalog materialization measurably increases memory use. Future experiments can compare bounded enumeration and batched progress updates; no tuning is introduced here.
+
+## E020: External process and native GUI integration
+
+[CI 46277749715](https://github.com/RuchirChawdhry/atomdl/actions/runs/46277749715): 26/26 tests passed. The new external-process integration test took 1.08 s. It launches AtomDL with an isolated database, sends binary update and insert commands through its storage mailslot, reads native list-view cells, operates the actual Add URL modal dialog, removes an entry via the GUI, restarts the application and checks the persisted database. All steps passed.
+
+The explicit `--catalog-path "<directory>"` option selects a different catalog root. Tests and screenshot tools own and clean up their temporary directories. The regular LocalAppData path is unchanged.
+
+## E021: Persistent catalog screenshots
+
+[Independent screenshot CI 46277840061](https://github.com/RuchirChawdhry/atomdl/actions/runs/46277840061) captured 19 PNGs, including five new images from actual ESENT-backed catalogs:
+
+- 15-catalog.png
+- 16-catalog-completed.png
+- 17-add-url-dialog.png
+- 18-catalog-size-sorted.png
+- 19-catalog-added.png
+
+The empty screenshot also uses an isolated empty ESENT database. Screenshot CI builds with tests disabled and continues after individual capture failures. The other 13 images retain the original demo scenarios. These are synthetic example records, not actual transfers.
+
+## Remaining work
+
+No transfer engine, network download, connection management or restart/resume behavior exists. Large catalog GUI performance and high-DPI Windows 11 behavior have not been measured. Application messages remain local binary mailslots. No third-party runtime dependency, custom recovery mechanism, polling or acknowledgement protocol was introduced.

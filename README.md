@@ -27,7 +27,7 @@ The independent [Screenshots workflow](https://github.com/RuchirChawdhry/atomdl/
 
 Successful PNGs are committed to [screenshots/](screenshots/) on main. Each successful publication replaces the previous set; missing captures are omitted. A run with zero captures does not replace the repository images. Pull requests retain artifacts without committing images. Screenshot-only commits do not trigger either workflow.
 
-The screenshots show experimental progress values, not actual downloads. Use the `AtomDL-screenshots` workflow artifact for a specific run.
+The screenshots show experimental progress values and isolated ESENT-backed example catalogs, not actual downloads. Use `--catalog-path "<directory>"` to open a separate catalog. See [ESENT experiments](docs/experiments/esent.md) for persistence, recovery and performance results. Use the `AtomDL-screenshots` workflow artifact for a specific run.
 
 To capture locally:
 

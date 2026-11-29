@@ -43,4 +43,4 @@ The experimental UI mailslot is `\\.\mailslot\AtomDL\UI-<PID>`. Its message is a
 
 ## Scope
 
-No actual downloads, browser integration or settings backend yet. Persistent catalog operations are implemented in v0.3 Phase III. Phase IV adds recovery and performance experiments before release.
+No actual downloads, browser integration or settings backend yet. Persistent catalog operations are implemented in v0.3 Phase III. Phase IV verifies process restart, crash recovery, performance and actual external-process UI integration. The explicit catalog-path option selects an isolated catalog for tools and tests; normal startup uses LocalAppData.
