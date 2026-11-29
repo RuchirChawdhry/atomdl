@@ -1,5 +1,6 @@
 #include "EsentDatabase.h"
 #include "EsentError.h"
+#include "Schema.h"
 
 EsentDatabase::EsentDatabase(const DatabasePaths& paths) : filename(paths.database)
 {
@@ -17,6 +18,7 @@ EsentDatabase::EsentDatabase(const DatabasePaths& paths) : filename(paths.databa
         CheckJet(JetOpenDatabaseW(session, filename.c_str(), nullptr, &database, 0),
                  "JetOpenDatabase");
     }
+    EnsureSchema(session, database);
 }
 
 EsentDatabase::~EsentDatabase()
