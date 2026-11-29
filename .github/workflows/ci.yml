@@ -23,19 +23,29 @@ jobs:
       - name: Build
         run: cmake --build --preset release --parallel
       - name: Test
-        run: ctest --preset release -V
+        shell: pwsh
+        run: |
+          ctest --preset release -V | Tee-Object -FilePath test-results.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ($env:GITHUB_EVENT_NAME -eq 'push' -and '${{ contains(github.event.head_commit.message, '[publish-v0.5.0]') }}' -eq 'true') {
+            if (Select-String -Path test-results.log -Pattern 'atoms\..*\*\*\*Skipped|atoms\..*Not Run') {
+              throw 'Release requires actual execution of all atom tests'
+            }
+          }
       - name: Upload executable
         uses: actions/upload-artifact@v7.0.2
         with:
           name: AtomDL-windows-x64
-          path: build/windows-x64/Release/AtomDL.exe
+          path: |
+            build/windows-x64/Release/AtomDL.exe
+            build/windows-x64/Release/AtomInspector.exe
           if-no-files-found: error
 
-  release-v04:
+  release-v05:
     needs: build
     if: >-
       github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-      contains(github.event.head_commit.message, '[publish-v0.4.0]')
+      contains(github.event.head_commit.message, '[publish-v0.5.0]')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -66,6 +76,6 @@ jobs:
           test "$(gh run view "$run_id" --repo "$repo" --json conclusion --jq .conclusion)" = success
           gh run download "$GITHUB_RUN_ID" --repo "$repo" --name AtomDL-windows-x64 --dir dist
           gh run download "$run_id" --repo "$repo" --name AtomDL-screenshots --dir screenshots
-          test "$(find screenshots -maxdepth 1 -type f -name '*.png' | wc -l)" -eq 25
+          test "$(find screenshots -maxdepth 1 -type f -name '*.png' | wc -l)" -eq 26
           (cd screenshots && zip -q ../AtomDL-screenshots.zip ./*.png)
-          gh release create v0.4.0 dist/AtomDL.exe AtomDL-screenshots.zip --repo "$repo" --target "$GITHUB_SHA" --title "AtomDL v0.4.0 - Native BITS downloads" --notes "Native BITS HTTP/HTTPS transfer jobs, COM callbacks, ESENT schema v2 with durable GUID association, native destination dialog, pause/resume/cancel/retry/priority, progress, speed, ETA, properties and shell actions. Verified concurrent transfers, process exit and reconnection, interrupted HTTP range recovery, compatibility and loopback benchmarks, external GUI integration, and 25 screenshots. See docs/experiments/bits.md for results and limitations. Published only after Windows tests and independent screenshot capture succeed."
+          gh release create v0.5.0 dist/AtomDL.exe dist/AtomInspector.exe AtomDL-screenshots.zip --repo "$repo" --target "$GITHUB_SHA" --title "AtomDL v0.5.0 - Native atoms and inspector" --notes "Native atom identities and read-only Atom Inspector, atom-backed window properties and UI state, component and mailslot endpoint discovery, isolated symbolic atom protocol and native benchmarks. All atom tests must actually execute and all 26 captures must succeed for publication. See docs/experiments/atoms.md."
