@@ -60,6 +60,12 @@ void DownloadList::SetRecords(std::vector<DownloadRecord> values)
     Refresh();
 }
 
+void DownloadList::SetCatalog(std::vector<DownloadRecord> values)
+{
+    catalog = true;
+    SetRecords(std::move(values));
+}
+
 void DownloadList::SortBy(int column)
 {
     if (sortColumn == column)
@@ -120,10 +126,11 @@ void DownloadList::Refresh()
         SHGetFileInfoW(record.cells[0], FILE_ATTRIBUTE_NORMAL, &info, sizeof(info),
                        SHGFI_SYSICONINDEX | SHGFI_SMALLICON | SHGFI_USEFILEATTRIBUTES);
         const int row = InsertItem(GetItemCount(), record.cells[0], info.iIcon);
-        SetItemData(row, static_cast<DWORD_PTR>(index));
+        const DWORD_PTR identity = catalog ? static_cast<DWORD_PTR>(record.id) : static_cast<DWORD_PTR>(index);
+        SetItemData(row, identity);
         for (int column = 1; column < 9; ++column)
             SetItemText(row, column, record.cells[column]);
-        if (std::find(selected.begin(), selected.end(), index) != selected.end())
+        if (std::find(selected.begin(), selected.end(), identity) != selected.end())
             SetItemState(row, LVIS_SELECTED, LVIS_SELECTED);
     }
     SetRedraw(TRUE);

@@ -11,6 +11,7 @@ struct DownloadRecord
     std::array<CString, 9> cells;
     std::array<std::uint64_t, 5> numeric{};
     Category category = Category::Queued;
+    std::int32_t id = 0;
 };
 
 class DownloadList final : public CListCtrl
@@ -20,6 +21,7 @@ public:
     void ApplyProgress(std::uint32_t progress);
     bool HasProgress(std::uint32_t progress) const;
     void SetRecords(std::vector<DownloadRecord> records);
+    void SetCatalog(std::vector<DownloadRecord> records);
     void SortBy(int column);
     void ToggleColumn(int column);
     void SetCategory(Category value);
@@ -32,4 +34,5 @@ private:
     Category category = Category::All;
     int sortColumn = -1;
     bool ascending = true;
+    bool catalog = false;
 };

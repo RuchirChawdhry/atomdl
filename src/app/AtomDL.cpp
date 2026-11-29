@@ -85,6 +85,7 @@ public:
                 catalog.Open(ipc::CatalogSlot().c_str());
                 worker = std::make_unique<storage::StorageWorker>(
                     DatabasePaths::Create(DatabasePaths::ApplicationRoot()), ipc::CatalogSlot());
+                frame->ConnectCatalog(worker->Slot());
             }
             catch (const std::exception& error)
             {
@@ -159,7 +160,8 @@ public:
                 }
                 else
                 {
-                    frame->ApplyProgress(value);
+                    if (!worker)
+                        frame->ApplyProgress(value);
                     if (loopTest)
                     {
                         if (received >= expected.size() ||

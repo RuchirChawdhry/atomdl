@@ -1,5 +1,6 @@
 #include "MainFrame.h"
 #include "../ui/DemoRecords.h"
+#include "../ui/CatalogDisplay.h"
 #include "../../resources/resource.h"
 #include <algorithm>
 #include <uxtheme.h>
@@ -292,8 +293,63 @@ void MainFrame::ApplySystemAppearance()
     categories.SetItemHeight(MulDiv(22, static_cast<int>(GetDpiForWindow(GetSafeHwnd())), 96));
 }
 
+void MainFrame::ConnectCatalog(const std::wstring& slot)
+{
+    storageSlot = slot;
+    RequestCatalog();
+}
+
+void MainFrame::SendStorage(const ipc::StorageCommand& command)
+{
+    try
+    {
+        ipc::Send(storageSlot.c_str(), ipc::Encode(command));
+    }
+    catch (const std::exception& error)
+    {
+        const CStringA detail(error.what());
+        statusBar.SetPaneText(0, CString(detail));
+    }
+}
+
+void MainFrame::RequestCatalog()
+{
+    ipc::StorageCommand command;
+    command.query = catalogQuery;
+    SendStorage(command);
+}
+
 void MainFrame::ApplyCatalogEvent(const ipc::CatalogEvent& event)
 {
     if (event.type == ipc::CatalogEventType::Error)
+    {
+        receivingCatalog = false;
         statusBar.SetPaneText(0, event.error.c_str());
+        return;
+    }
+    if (event.query != catalogQuery)
+        return;
+    switch (event.type)
+    {
+    case ipc::CatalogEventType::Begin:
+        incoming.clear();
+        incomingTotal = event.total;
+        incomingActive = event.active;
+        receivingCatalog = true;
+        break;
+    case ipc::CatalogEventType::Record:
+        if (receivingCatalog)
+            incoming.push_back(DisplayRecord(event.record));
+        break;
+    case ipc::CatalogEventType::End:
+        if (receivingCatalog)
+        {
+            downloads.SetCatalog(std::move(incoming));
+            statusBar.SetCounts(static_cast<int>(incomingTotal), static_cast<int>(incomingActive));
+            statusBar.SetPaneText(0, L"Ready");
+            receivingCatalog = false;
+        }
+        break;
+    default: break;
+    }
 }

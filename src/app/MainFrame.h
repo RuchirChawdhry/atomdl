@@ -21,6 +21,7 @@ public:
     bool HasProgress(std::uint32_t progress) const;
     bool TestInterface();
     void ApplyCatalogEvent(const ipc::CatalogEvent& event);
+    void ConnectCatalog(const std::wstring& slot);
 
 protected:
     afx_msg void OnContextMenu(CWnd* window, CPoint point);
@@ -37,6 +38,14 @@ protected:
     DECLARE_MESSAGE_MAP()
 
 private:
+    void RequestCatalog();
+    void SendStorage(const ipc::StorageCommand& command);
+    std::wstring storageSlot;
+    ipc::CatalogQuery catalogQuery;
+    std::vector<DownloadRecord> incoming;
+    bool receivingCatalog = false;
+    std::uint32_t incomingTotal = 0;
+    std::uint32_t incomingActive = 0;
     void LayoutContent();
     void ApplySystemAppearance();
     CWnd* BarForCommand(UINT id);
