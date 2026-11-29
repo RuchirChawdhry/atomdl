@@ -35,7 +35,7 @@ void SendBits(ipc::BitsOp operation, const DownloadRecord& record,
 void StartBits(DownloadStore& store, const DownloadRecord& request)
 {
     DownloadRecord record = store.Get(request.id).value();
-    if (record.bitsJobId)
+    if (record.bitsJobId && record.status != DownloadStatus::Cancelled)
     {
         SendBits(ipc::BitsOp::Resume, record);
         return;
@@ -50,6 +50,11 @@ void StartBits(DownloadStore& store, const DownloadRecord& request)
         if (item.id != record.id && !item.destinationPath.empty() &&
             _wcsicmp(item.destinationPath.c_str(), request.destinationPath.c_str()) == 0)
             throw std::runtime_error("Destination belongs to another catalog entry");
+    record.bitsJobId.reset();
+    record.bitsState.reset();
+    record.bitsErrorCount.reset();
+    record.bitsErrorContext.reset();
+    record.dateCompleted.reset();
     record.destinationPath = request.destinationPath;
     record.status = DownloadStatus::Queued;
     record.dateStarted = Now();
@@ -67,6 +72,30 @@ void ApplyBits(DownloadStore& store, const ipc::BitsEvent& event)
     DownloadRecord record = *existing;
     if (record.bitsJobId && !IsEqualGUID(*record.bitsJobId, event.job) &&
         !IsEqualGUID(event.job, GUID{})) return;
+    if (event.type == ipc::BitsEventType::Missing)
+    {
+        // A transferred job may have been finalized before the catalog commit.
+        // Only accept an existing destination with the exact recorded size in that state.
+        const bool finalized = record.bitsState == BG_JOB_STATE_TRANSFERRED && record.totalBytes &&
+            std::filesystem::is_regular_file(record.destinationPath) &&
+            std::filesystem::file_size(record.destinationPath) == static_cast<std::uint64_t>(*record.totalBytes);
+        record.status = finalized ? DownloadStatus::Completed : DownloadStatus::Failed;
+        if (finalized)
+        {
+            record.bitsState = BG_JOB_STATE_ACKNOWLEDGED;
+            record.dateCompleted = Now();
+            record.errorCode.reset();
+        }
+        else
+        {
+            record.bitsJobId.reset();
+            record.bitsState.reset();
+            record.errorCode = static_cast<std::int32_t>(event.error);
+        }
+        record.dateModified = Now();
+        store.Update(record);
+        return;
+    }
     if (event.type == ipc::BitsEventType::Error)
     {
         record.errorCode = static_cast<std::int32_t>(event.error);
@@ -245,7 +274,15 @@ void StorageWorker::Run(const DatabasePaths& paths, std::promise<void> ready)
                     {
                     case ipc::StorageOp::Insert: store.Insert(command.record); break;
                     case ipc::StorageOp::Update: store.Update(command.record); break;
-                    case ipc::StorageOp::Delete: store.Delete(command.id); break;
+                    case ipc::StorageOp::Delete:
+                    {
+                        const auto record = store.Get(command.id);
+                        if (useBits && record && record->bitsJobId &&
+                            record->status != DownloadStatus::Completed && record->status != DownloadStatus::Cancelled)
+                            throw std::runtime_error("Cancel the active BITS job before removing the catalog entry");
+                        store.Delete(command.id);
+                        break;
+                    }
                     case ipc::StorageOp::Query: query = command.query; break;
                     case ipc::StorageOp::ReconcileBits:
                         if (useBits)
@@ -263,6 +300,12 @@ void StorageWorker::Run(const DatabasePaths& paths, std::promise<void> ready)
                     {
                         if (!useBits) break;
                         const DownloadRecord record = store.Get(command.id).value();
+                        if (command.operation == ipc::StorageOp::RetryBits &&
+                            (!record.bitsJobId || record.status == DownloadStatus::Cancelled))
+                        {
+                            StartBits(store, record);
+                            break;
+                        }
                         ipc::BitsOp operation = ipc::BitsOp::Resume;
                         if (command.operation == ipc::StorageOp::SuspendBits) operation = ipc::BitsOp::Suspend;
                         if (command.operation == ipc::StorageOp::CancelBits) operation = ipc::BitsOp::Cancel;
