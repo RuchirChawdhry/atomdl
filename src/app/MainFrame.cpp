@@ -16,6 +16,7 @@ bool MainFrame::CreateControls()
     HMENU menu = ::LoadMenuW(AfxGetResourceHandle(), MAKEINTRESOURCEW(IDR_MAINMENU));
     if (menu == nullptr || !::SetMenu(GetSafeHwnd(), menu))
         return false;
+    LoadAccelTable(MAKEINTRESOURCE(IDR_SHORTCUTS));
     if (!downloadToolbar.CreateBar(this))
         return false;
     if (!viewToolbar.CreateBar(this))
@@ -139,4 +140,18 @@ void MainFrame::OnContextMenu(CWnd* window, CPoint point)
     popup.AppendMenu(MF_STRING | MF_GRAYED, ID_DOWNLOAD_OPEN, L"Open file");
     popup.AppendMenu(MF_STRING | MF_GRAYED, ID_DOWNLOAD_FOLDER, L"Open containing folder");
     popup.TrackPopupMenu(TPM_LEFTALIGN | TPM_RIGHTBUTTON, point.x, point.y, this);
+}
+
+BOOL MainFrame::PreTranslateMessage(MSG* message)
+{
+    if (message->message == WM_KEYDOWN && message->wParam == VK_F6 &&
+        (::GetKeyState(VK_CONTROL) & 0x8000) == 0)
+    {
+        if (::GetFocus() == categories.GetSafeHwnd() || !categories.IsWindowVisible())
+            downloads.SetFocus();
+        else
+            categories.SetFocus();
+        return TRUE;
+    }
+    return CFrameWnd::PreTranslateMessage(message);
 }

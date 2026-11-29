@@ -15,6 +15,7 @@ public:
     bool CreateControls();
     void RecalcLayout(BOOL notify = TRUE) override;
     void ResizeSidebar(int width);
+    BOOL PreTranslateMessage(MSG* message) override;
     void ApplyProgress(std::uint32_t progress);
     bool HasProgress(std::uint32_t progress) const;
 
