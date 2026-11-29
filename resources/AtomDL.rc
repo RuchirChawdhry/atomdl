@@ -83,3 +83,41 @@ BEGIN
     "Q", ID_FILE_QUIT, VIRTKEY, CONTROL
     VK_F6, ID_VIEW_CATEGORIES, VIRTKEY, CONTROL
 END
+
+IDR_DOWNLOAD_TOOLBAR TOOLBAR 24, 24
+BEGIN
+    BUTTON ID_ADD_URL
+    BUTTON ID_DOWNLOAD_START
+    BUTTON ID_DOWNLOAD_PAUSE
+    BUTTON ID_DOWNLOAD_STOP
+    BUTTON ID_DOWNLOAD_RETRY
+    BUTTON ID_DOWNLOAD_REMOVE
+    BUTTON ID_DOWNLOAD_FOLDER
+END
+
+IDR_DOWNLOAD_TOOLBAR BITMAP "downloadToolbar.bmp"
+
+IDR_VIEW_TOOLBAR TOOLBAR 16, 16
+BEGIN
+    BUTTON ID_VIEW_CATEGORIES
+    BUTTON ID_VIEW_COLUMNS
+    BUTTON ID_VIEW_REFRESH
+    BUTTON ID_TOOLS_SETTINGS
+END
+
+IDR_VIEW_TOOLBAR BITMAP "viewToolbar.bmp"
+
+STRINGTABLE
+BEGIN
+    ID_ADD_URL "Add a download URL\nAdd URL"
+    ID_DOWNLOAD_START "Start the selected download\nStart"
+    ID_DOWNLOAD_PAUSE "Pause the selected download\nPause"
+    ID_DOWNLOAD_STOP "Stop the selected download\nStop"
+    ID_DOWNLOAD_RETRY "Retry the selected download\nRetry"
+    ID_DOWNLOAD_REMOVE "Remove the selected download\nRemove"
+    ID_DOWNLOAD_FOLDER "Open the containing folder\nOpen folder"
+    ID_VIEW_CATEGORIES "Show or hide categories\nCategories"
+    ID_VIEW_COLUMNS "Choose visible columns\nColumns"
+    ID_VIEW_REFRESH "Refresh the download view\nRefresh"
+    ID_TOOLS_SETTINGS "Open application settings\nSettings"
+END
