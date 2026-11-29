@@ -26,3 +26,13 @@ jobs:
           name: AtomDL-windows-x64
           path: build/windows-x64/Release/AtomDL.exe
           if-no-files-found: error
+      - name: Capture native window screenshots
+        run: |
+          & build/windows-x64/tests/Release/captureScreenshots.exe "${{ github.workspace }}/build/windows-x64/Release/AtomDL.exe" "${{ github.workspace }}/screenshots"
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: AtomDL-screenshots
+          path: screenshots/*.png
+          if-no-files-found: error
