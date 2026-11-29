@@ -19,7 +19,7 @@ jobs:
       - name: Build
         run: cmake --build --preset release --parallel
       - name: Test
-        run: ctest --preset release
+        run: ctest --preset release -V
       - name: Upload executable
         uses: actions/upload-artifact@v4
         with:
