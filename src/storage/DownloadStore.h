@@ -18,6 +18,7 @@ public:
     std::int32_t Insert(const DownloadRecord& record);
     std::optional<DownloadRecord> Get(std::int32_t id);
     std::vector<DownloadRecord> Enumerate();
+    bool Update(const DownloadRecord& record);
 
 private:
     enum Column : std::size_t { Id, Url, Filename, DestinationPath, Status, TotalBytes,

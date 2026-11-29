@@ -211,4 +211,27 @@ std::vector<DownloadRecord> DownloadStore::Enumerate()
     transaction.Commit();
     return records;
 }
+bool DownloadStore::Update(const DownloadRecord& record)
+{
+    Transaction transaction(session);
+    if (!Seek(record.id))
+    {
+        transaction.Commit();
+        return false;
+    }
+
+    CheckJet(JetPrepareUpdate(session, table, JET_prepReplace), "Prepare update");
+    try
+    {
+        WriteFields(record);
+        CheckJet(JetUpdate(session, table, nullptr, 0, nullptr), "Update download");
+        transaction.Commit();
+        return true;
+    }
+    catch (...)
+    {
+        JetPrepareUpdate(session, table, JET_prepCancel);
+        throw;
+    }
+}
 }

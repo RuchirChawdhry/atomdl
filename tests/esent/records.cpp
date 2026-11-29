@@ -103,6 +103,40 @@ void TestEnumerate(EsentDatabase& database)
     std::cout << "enumerated=5 empty=passed exact_order=passed cursor_reuse=passed\n";
 }
 
+void TestUpdate(EsentDatabase& database)
+{
+    DownloadStore store(database);
+    DownloadRecord record = Sample();
+    record.id = store.Insert(record);
+    const std::int32_t id = record.id;
+    const DownloadRecord other = [&store]() {
+        DownloadRecord value = Sample();
+        value.id = store.Insert(value);
+        return value;
+    }();
+    record.status = DownloadStatus::Downloading;
+    record.dateStarted = record.dateAdded + 10000000;
+    record.dateModified = *record.dateStarted;
+    record.downloadedBytes = 6543210987LL;
+    Require(store.Update(record), "Update active download");
+    Require(store.Get(id) == record, "Updated fields");
+    record.status = DownloadStatus::Completed;
+    record.downloadedBytes = *record.totalBytes;
+    record.dateCompleted = record.dateModified + 10000000;
+    record.dateModified = *record.dateCompleted;
+    record.errorCode = 0;
+    Require(store.Update(record) && store.Get(id) == record, "Complete download");
+    record.errorCode.reset();
+    record.dateCompleted.reset();
+    record.totalBytes.reset();
+    record.destinationPath.clear();
+    Require(store.Update(record) && store.Get(id) == record, "Clear nullable values");
+    Require(store.Get(other.id) == other, "Other record unchanged");
+    record.id = -1;
+    Require(!store.Update(record), "Missing update target");
+    std::cout << "updates=3 stable_id=passed null_reset=passed missing=passed isolation=passed\n";
+}
+
 int main(int argc, char** argv)
 {
     try
@@ -118,6 +152,8 @@ int main(int argc, char** argv)
             TestGet(database);
         else if (scenario == "enumerate")
             TestEnumerate(database);
+        else if (scenario == "update")
+            TestUpdate(database);
         else
             throw std::runtime_error("Unknown test");
         database.Close();
