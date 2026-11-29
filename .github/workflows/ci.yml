@@ -39,7 +39,9 @@ jobs:
 
   release-v02:
     needs: build
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'release: prepare AtomDL v0.2.0')
+    if: >-
+      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      contains(github.event.head_commit.message, '[publish-v0.2.0]')
     runs-on: windows-2022
     permissions:
       contents: write
