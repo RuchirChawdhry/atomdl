@@ -7,12 +7,14 @@
 #include "../ui/ViewToolbar.h"
 #include "../ui/StatusBar.h"
 #include "../ui/CategoryTree.h"
+#include "../ui/PaneDivider.h"
 
 class MainFrame final : public CFrameWnd
 {
 public:
     bool CreateControls();
     void RecalcLayout(BOOL notify = TRUE) override;
+    void ResizeSidebar(int width);
     void ApplyProgress(std::uint32_t progress);
     bool HasProgress(std::uint32_t progress) const;
 
@@ -28,6 +30,8 @@ private:
     ViewToolbar viewToolbar;
     StatusBar statusBar;
     CategoryTree categories;
+    PaneDivider divider;
+    int sidebarWidth = 180;
     DownloadList downloads;
     CProgressCtrl progressBar;
 };
