@@ -8,7 +8,7 @@
 #include <chrono>
 #include <array>
 #include <memory>
-#include "EsentDatabase.h"
+#include "StorageWorker.h"
 
 namespace
 {
@@ -82,7 +82,7 @@ public:
         {
             try
             {
-                database = std::make_unique<EsentDatabase>(
+                worker = std::make_unique<storage::StorageWorker>(
                     DatabasePaths::Create(DatabasePaths::ApplicationRoot()));
             }
             catch (const std::exception& error)
@@ -214,19 +214,7 @@ public:
 
     int ExitInstance() override
     {
-        if (database)
-        {
-            try
-            {
-                database->Close();
-            }
-            catch (const std::exception& error)
-            {
-                OutputDebugStringA(error.what());
-                exitCode = 1;
-            }
-            database.reset();
-        }
+        worker.reset();
         CWinApp::ExitInstance();
         return exitCode;
     }
@@ -236,7 +224,7 @@ private:
     bool loopTest = false;
     std::wstring slotName;
     UiMailbox mailbox;
-    std::unique_ptr<EsentDatabase> database;
+    std::unique_ptr<storage::StorageWorker> worker;
 };
 
 AtomDLApp app;
