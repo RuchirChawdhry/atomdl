@@ -43,6 +43,7 @@ protected:
 private:
     void InsertCatalogRecord(const storage::DownloadRecord& record);
     int catalogTestStage = 0;
+    DWORD_PTR catalogTestNewId = 0;
     void RequestCatalog();
     void SendStorage(const ipc::StorageCommand& command);
     std::wstring storageSlot;

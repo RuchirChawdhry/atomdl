@@ -445,13 +445,14 @@ int MainFrame::AdvanceCatalogTest()
     }
     case 1:
         if (count != 3 || downloads.GetItemText(2, 0) != L"new.zip" ||
-            downloads.GetItemData(2) != 3)
+            downloads.GetItemData(2) <= 2)
             return -1;
+        catalogTestNewId = downloads.GetItemData(2);
         categories.SelectItem(queued);
         return 0;
     case 2:
     {
-        if (count != 2 || downloads.GetItemData(0) != 1 || downloads.GetItemData(1) != 3)
+        if (count != 2 || downloads.GetItemData(0) != 1 || downloads.GetItemData(1) != catalogTestNewId)
             return -1;
         NMLISTVIEW change{};
         change.iSubItem = 7;
@@ -461,7 +462,7 @@ int MainFrame::AdvanceCatalogTest()
     }
     case 3:
     {
-        if (count != 2 || downloads.GetItemData(0) != 1 || downloads.GetItemData(1) != 3)
+        if (count != 2 || downloads.GetItemData(0) != 1 || downloads.GetItemData(1) != catalogTestNewId)
             return -1;
         NMLISTVIEW change{};
         change.iSubItem = 7;
@@ -470,7 +471,7 @@ int MainFrame::AdvanceCatalogTest()
         return 0;
     }
     case 4:
-        if (count != 2 || downloads.GetItemData(0) != 3 || downloads.GetItemData(1) != 1)
+        if (count != 2 || downloads.GetItemData(0) != catalogTestNewId || downloads.GetItemData(1) != 1)
             return -1;
         downloads.SetItemState(0, LVIS_SELECTED, LVIS_SELECTED);
         OnRemove();

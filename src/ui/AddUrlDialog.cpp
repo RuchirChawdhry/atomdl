@@ -12,6 +12,7 @@ std::optional<storage::DownloadRecord> CatalogRecordFromUrl(const CString& input
     parts.dwSchemeLength = static_cast<DWORD>(-1);
     parts.dwHostNameLength = static_cast<DWORD>(-1);
     parts.dwUrlPathLength = static_cast<DWORD>(-1);
+    parts.dwExtraInfoLength = static_cast<DWORD>(-1);
     if (url.IsEmpty() ||
         !WinHttpCrackUrl(url.GetString(), static_cast<DWORD>(url.GetLength()), 0, &parts) ||
         (parts.nScheme != INTERNET_SCHEME_HTTP && parts.nScheme != INTERNET_SCHEME_HTTPS) ||
