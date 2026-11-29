@@ -160,10 +160,15 @@ public:
             }
 
             // Pump one native GUI message even when mailslot data is ready.
-            if (PeekMessageW(&message, nullptr, 0, 0, PM_NOREMOVE))
+            if (PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE))
             {
-                if (!PumpMessage())
+                if (message.message == WM_QUIT)
                     return ExitInstance();
+                if (!PreTranslateMessage(&message))
+                {
+                    TranslateMessage(&message);
+                    DispatchMessageW(&message);
+                }
 
                 if (loopTest && message.message == WM_NULL &&
                     m_pMainWnd != nullptr && message.hwnd == m_pMainWnd->GetSafeHwnd())
