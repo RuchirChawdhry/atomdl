@@ -81,5 +81,17 @@ inline Profile Configuration(const std::string& name)
             profile.batch = std::stoi(mode);
         return profile;
     }
+    if (name.starts_with("logsize-") || name.starts_with("logbuffers-") ||
+        name.starts_with("logasync-"))
+    {
+        profile.parameters = {PARAM(EnableAdvanced, 1)};
+        if (name.starts_with("logsize-"))
+            profile.parameters.push_back(PARAM(LogFileSize, std::stoul(name.substr(8))));
+        else if (name.starts_with("logbuffers-"))
+            profile.parameters.push_back(PARAM(LogBuffers, std::stoul(name.substr(11))));
+        else
+            profile.parameters.push_back(PARAM(LogFileCreateAsynch, name == "logasync-1"));
+        return profile;
+    }
     throw std::runtime_error("Unknown configuration: " + name);
 }

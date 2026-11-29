@@ -182,5 +182,67 @@
       "records": 10000,
       "repeats": 2
     }
+  ],
+  "E029": [
+    {
+      "profile": "default",
+      "records": 10000,
+      "repeats": 2
+    },
+    {
+      "profile": "logsize-64",
+      "records": 10000,
+      "repeats": 2
+    },
+    {
+      "profile": "logsize-256",
+      "records": 10000,
+      "repeats": 2
+    },
+    {
+      "profile": "logsize-1024",
+      "records": 10000,
+      "repeats": 2
+    },
+    {
+      "profile": "logsize-4096",
+      "records": 10000,
+      "repeats": 2
+    },
+    {
+      "profile": "logsize-16384",
+      "records": 10000,
+      "repeats": 2
+    },
+    {
+      "profile": "logbuffers-64",
+      "records": 10000,
+      "repeats": 2
+    },
+    {
+      "profile": "logbuffers-128",
+      "records": 10000,
+      "repeats": 2
+    },
+    {
+      "profile": "logbuffers-256",
+      "records": 10000,
+      "repeats": 2
+    },
+    {
+      "profile": "logbuffers-512",
+      "records": 10000,
+      "repeats": 2
+    },
+    {
+      "profile": "logasync-0",
+      "records": 10000,
+      "repeats": 2
+    },
+    {
+      "profile": "logasync-1",
+      "records": 10000,
+      "repeats": 2
+    }
   ]
 }
