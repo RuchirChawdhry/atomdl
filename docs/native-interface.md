@@ -1,6 +1,6 @@
 # Native interface architecture
 
-AtomDL v0.2 uses standard MFC and Win32 controls. The interface has no owner-drawn cells, custom painting or third-party GUI dependencies.
+AtomDL v0.2.1 uses standard MFC and Win32 controls. The interface has no owner-drawn cells, custom painting or third-party GUI dependencies.
 
 ## Modules
 
@@ -16,9 +16,9 @@ AtomDL v0.2 uses standard MFC and Win32 controls. The interface has no owner-dra
 | src/ui/StatusBar.cpp | Readiness, counts and speed |
 | src/ui/DemoRecords.cpp | Explicit demonstration records |
 | src/ipc/UiMailbox.cpp | Overlapped local mailslot reads |
-| resources/AtomDL.rc | Native menus, accelerators, version resources and strings |
+| resources/AtomDL.rc | Native menus, toolbar resources, bitmap images, accelerators, version resources and strings |
 
-The frame owns controls and coordinates their layout. MFC lays out the control bars. The remaining client area contains the tree, static divider, report list and standard progress control. The divider uses native mouse events, not custom rendering. The table owns the experimental in-memory records. Numeric sort keys are separate from formatted strings. Category selection changes the displayed records, not the underlying data.
+The frame owns controls and coordinates their layout. MFC lays out the control bars. The remaining client area contains a native static category caption, tree, divider and report list. The status bar owns a standard progress control that is visible in demo mode. The divider uses native mouse events, not custom rendering. The table owns the experimental in-memory records. Numeric sort keys are separate from formatted strings. Category selection changes the displayed records, not the underlying data.
 
 ## Commands
 

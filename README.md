@@ -15,7 +15,7 @@ ctest --preset release
 
 ## Status
 
-Version 0.2.0. The native interface includes menus, two toolbars, a status bar, a resizable category sidebar and a report-mode list. It does not yet download files. Backend commands are disabled. Run `AtomDL.exe --demo` to see sample records.
+Development version 0.2.1. The native interface includes menus, two toolbars, a status bar, a resizable category sidebar and a report-mode list. It does not yet download files. Backend commands are disabled. Run `AtomDL.exe --demo` to see sample records.
 
 Local mailslots will be the sole application messaging transport. Use standard Windows controls and measure actual behavior before adding complexity.
 
@@ -37,4 +37,4 @@ cmake --build --preset release --target AtomDL captureScreenshots
 .\tools\screenshots\captureAll.ps1 -Executable build/windows-x64/Release/AtomDL.exe -Capture build/windows-x64/tools/screenshots/Release/captureScreenshots.exe -OutputDirectory screenshots
 ```
 
-See [native interface architecture](docs/native-interface.md) for module ownership and the experimental UI protocol.
+See [native interface architecture](docs/native-interface.md) for module ownership and the experimental UI protocol, and [native UI review](docs/native-ui-review.md) for the v0.2.1 visual corrections.
