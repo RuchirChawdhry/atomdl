@@ -10,7 +10,7 @@ set(CMAKE_MFC_FLAG 1)
 add_subdirectory(src/storage)
 add_subdirectory(src/bits)
 
-add_executable(AtomDL WIN32 src/app/AtomDL.cpp src/app/MainFrame.cpp src/ipc/UiMailbox.cpp src/ui/DownloadList.cpp resources/AtomDL.rc src/ui/DownloadToolbar.cpp src/ui/ViewToolbar.cpp src/ui/StatusBar.cpp src/ui/CategoryTree.cpp src/ui/PaneDivider.cpp src/ui/DemoRecords.cpp src/ui/CatalogDisplay.cpp src/ui/AddUrlDialog.cpp)
+add_executable(AtomDL WIN32 src/app/AtomDL.cpp src/app/MainFrame.cpp src/ipc/UiMailbox.cpp src/ui/DownloadList.cpp resources/AtomDL.rc src/ui/DownloadToolbar.cpp src/ui/ViewToolbar.cpp src/ui/StatusBar.cpp src/ui/CategoryTree.cpp src/ui/PaneDivider.cpp src/ui/DemoRecords.cpp src/ui/CatalogDisplay.cpp src/ui/AddUrlDialog.cpp src/ui/DownloadDestination.cpp)
 target_include_directories(AtomDL PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/resources")
 target_link_libraries(AtomDL PRIVATE comctl32 shell32 uxtheme winhttp AtomDLStorage AtomDLBits)
 target_compile_definitions(AtomDL PRIVATE UNICODE _UNICODE)
