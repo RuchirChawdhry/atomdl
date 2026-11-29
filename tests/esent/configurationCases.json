@@ -37,5 +37,47 @@
       "records": 100000,
       "repeats": 2
     }
+  ],
+  "E024": [
+    {
+      "profile": "default",
+      "records": 10000,
+      "repeats": 2
+    },
+    {
+      "profile": "cache-1",
+      "records": 10000,
+      "repeats": 2
+    },
+    {
+      "profile": "cache-2",
+      "records": 10000,
+      "repeats": 2
+    },
+    {
+      "profile": "cache-4",
+      "records": 10000,
+      "repeats": 2
+    },
+    {
+      "profile": "cache-8",
+      "records": 10000,
+      "repeats": 2
+    },
+    {
+      "profile": "cache-16",
+      "records": 10000,
+      "repeats": 2
+    },
+    {
+      "profile": "cache-32",
+      "records": 10000,
+      "repeats": 2
+    },
+    {
+      "profile": "cache-64",
+      "records": 10000,
+      "repeats": 2
+    }
   ]
 }

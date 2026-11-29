@@ -34,5 +34,15 @@ inline Profile Configuration(const std::string& name)
         profile.recovery = true;
         return profile;
     }
+    if (name.starts_with("cache-"))
+    {
+        const JET_API_PTR mib = std::stoul(name.substr(6));
+        JET_API_PTR pageSize = 0;
+        if (JetGetSystemParameterW(0, 0, JET_paramDatabasePageSize, &pageSize, nullptr, 0) < 0 || pageSize == 0)
+            throw std::runtime_error("Cannot determine database page size");
+        profile.parameters = {PARAM(EnableAdvanced, 1), PARAM(CacheSizeMin, 16),
+            PARAM(CacheSizeMax, mib * 1048576 / pageSize)};
+        return profile;
+    }
     throw std::runtime_error("Unknown configuration: " + name);
 }
