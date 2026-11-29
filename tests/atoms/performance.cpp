@@ -76,6 +76,34 @@ void Capacity()
     for (ATOM id : ids) DeleteAtom(id);
     Require(!FindAtomW((prefix + L"0").c_str()), "Capacity cleanup");
 }
+void Concurrent()
+{
+    const auto prefix = Prefix();
+    for (bool global : {false, true})
+    {
+        const atoms::Scope scope = global ? atoms::Scope::Global : atoms::Scope::Local;
+        atoms::Atom anchor(scope, prefix.c_str());
+        std::atomic<unsigned> errors{0};
+        for (unsigned threads : {1u, 4u, 8u})
+        {
+            auto start = Clock::now();
+            std::vector<std::thread> workers;
+            for (unsigned n = 0; n < threads; ++n)
+                workers.emplace_back([&] {
+                    for (unsigned i = 0; i < 10000; ++i)
+                    {
+                        const ATOM id = global ? GlobalAddAtomW(prefix.c_str()) : AddAtomW(prefix.c_str());
+                        if (id != anchor.Id() || atoms::Find(scope, prefix.c_str()) != anchor.Id()) ++errors;
+                        if (id) { if (global) GlobalDeleteAtom(id); else DeleteAtom(id); }
+                    }
+                });
+            for (auto& worker : workers) worker.join();
+            Rate(global ? "global_concurrent_add_find_delete" : "local_concurrent_add_find_delete", threads * 10000, start);
+            std::cout << "threads=" << threads << " errors=" << errors.load() << '\n';
+        }
+        Require(errors == 0, "Concurrent identity");
+    }
+}
 int wmain(int argc, wchar_t** argv)
 {
     try
@@ -84,6 +112,7 @@ int wmain(int argc, wchar_t** argv)
         const std::wstring mode(argv[1]);
         if (mode == L"baseline") { Baseline(false, 4000); Baseline(true, 128); }
         else if (mode == L"capacity") Capacity();
+        else if (mode == L"concurrent") Concurrent();
         else throw std::runtime_error("Unknown mode");
         return 0;
     }
