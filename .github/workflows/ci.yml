@@ -31,11 +31,11 @@ jobs:
           path: build/windows-x64/Release/AtomDL.exe
           if-no-files-found: error
 
-  release-v03:
+  release-v04:
     needs: build
     if: >-
       github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-      contains(github.event.head_commit.message, '[publish-v0.3.0]')
+      contains(github.event.head_commit.message, '[publish-v0.4.0]')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -66,5 +66,6 @@ jobs:
           test "$(gh run view "$run_id" --repo "$repo" --json conclusion --jq .conclusion)" = success
           gh run download "$GITHUB_RUN_ID" --repo "$repo" --name AtomDL-windows-x64 --dir dist
           gh run download "$run_id" --repo "$repo" --name AtomDL-screenshots --dir screenshots
+          test "$(find screenshots -maxdepth 1 -type f -name '*.png' | wc -l)" -eq 25
           (cd screenshots && zip -q ../AtomDL-screenshots.zip ./*.png)
-          gh release create v0.3.0 dist/AtomDL.exe AtomDL-screenshots.zip --repo "$repo" --target "$GITHUB_SHA" --title "AtomDL v0.3.0 - Native ESENT persistence" --notes "Native ESENT download catalog, indexed queries, transactions, dedicated storage thread, binary local mailslots, persistent Add URL and Remove, cross-process persistence and crash-recovery experiments, 10k/100k record benchmarks, external GUI integration and database-backed screenshots. Actual file transfers are not implemented. See docs/experiments/esent.md for results. Published after the Windows build and tests and independent screenshot workflow pass."
+          gh release create v0.4.0 dist/AtomDL.exe AtomDL-screenshots.zip --repo "$repo" --target "$GITHUB_SHA" --title "AtomDL v0.4.0 - Native BITS downloads" --notes "Native BITS HTTP/HTTPS transfer jobs, COM callbacks, ESENT schema v2 with durable GUID association, native destination dialog, pause/resume/cancel/retry/priority, progress, speed, ETA, properties and shell actions. Verified concurrent transfers, process exit and reconnection, interrupted HTTP range recovery, compatibility and loopback benchmarks, external GUI integration, and 25 screenshots. See docs/experiments/bits.md for results and limitations. Published only after Windows tests and independent screenshot capture succeed."
