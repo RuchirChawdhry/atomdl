@@ -3,6 +3,7 @@
 #include "../ipc/BitsProtocol.h"
 #include <thread>
 #include <future>
+#include <filesystem>
 
 namespace bits
 {

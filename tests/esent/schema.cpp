@@ -94,10 +94,12 @@ int main()
             CheckJet(JetOpenTableA(session, database.Handle(), "Metadata", nullptr, 0, 0, &table), "Open metadata");
             const JET_COLUMNID value = VerifyColumn(session, table, {"Value", JET_coltypLongText, 1200, 0});
             CheckJet(JetMove(session, table, JET_MoveFirst, 0), "Find metadata");
+            CheckJet(JetBeginTransaction(session), "Begin legacy version transaction");
             CheckJet(JetPrepareUpdate(session, table, JET_prepReplace), "Prepare legacy version");
             constexpr wchar_t old[] = L"1";
             CheckJet(JetSetColumn(session, table, value, old, sizeof(wchar_t), 0, nullptr), "Set legacy version");
             CheckJet(JetUpdate(session, table, nullptr, 0, nullptr), "Update legacy version");
+            CheckJet(JetCommitTransaction(session, 0), "Commit legacy version");
             CheckJet(JetCloseTable(session, table), "Close metadata");
             database.Close();
         }
