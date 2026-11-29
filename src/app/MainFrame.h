@@ -36,7 +36,9 @@ protected:
 
 private:
     void LayoutContent();
+    void ApplySystemAppearance();
     CWnd* BarForCommand(UINT id);
+    CFont systemFont;
     DownloadToolbar downloadToolbar;
     ViewToolbar viewToolbar;
     StatusBar statusBar;

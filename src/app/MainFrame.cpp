@@ -2,6 +2,7 @@
 #include "../ui/DemoRecords.h"
 #include "../../resources/resource.h"
 #include <algorithm>
+#include <uxtheme.h>
 
 BEGIN_MESSAGE_MAP(MainFrame, CFrameWnd)
     ON_WM_SIZE()
@@ -41,6 +42,7 @@ bool MainFrame::CreateControls(bool demonstration)
                             CRect(0, 0, 0, 0), this, 101))
         return false;
     progressBar.SetRange32(0, 100);
+    ApplySystemAppearance();
 
     if (demonstration)
         downloads.SetRecords(DemoRecords());
@@ -267,4 +269,21 @@ bool MainFrame::TestInterface()
     const bool hidden = (categories.GetStyle() & WS_VISIBLE) == 0;
     OnToggleBar(ID_VIEW_CATEGORIES);
     return hidden && (categories.GetStyle() & WS_VISIBLE) != 0;
+}
+
+void MainFrame::ApplySystemAppearance()
+{
+    NONCLIENTMETRICSW metrics{sizeof(metrics)};
+    if (::SystemParametersInfoW(SPI_GETNONCLIENTMETRICS, sizeof(metrics), &metrics, 0))
+    {
+        systemFont.CreateFontIndirect(&metrics.lfMessageFont);
+        CWnd* controls[] = {&downloads, downloads.GetHeaderCtrl(), &categories,
+                           &downloadToolbar, &viewToolbar, &statusBar};
+        for (CWnd* control : controls)
+            control->SetFont(&systemFont, TRUE);
+    }
+
+    ::SetWindowTheme(downloads.GetSafeHwnd(), L"Explorer", nullptr);
+    ::SetWindowTheme(categories.GetSafeHwnd(), L"Explorer", nullptr);
+    categories.SetItemHeight(MulDiv(22, static_cast<int>(GetDpiForWindow(GetSafeHwnd())), 96));
 }

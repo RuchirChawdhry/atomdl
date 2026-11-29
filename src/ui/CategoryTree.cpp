@@ -4,8 +4,7 @@
 
 bool CategoryTree::CreateTree(CWnd* parent)
 {
-    if (!Create(WS_CHILD | WS_VISIBLE | WS_TABSTOP | TVS_HASLINES |
-                TVS_LINESATROOT | TVS_HASBUTTONS | TVS_SHOWSELALWAYS,
+    if (!Create(WS_CHILD | WS_VISIBLE | WS_TABSTOP | TVS_HASBUTTONS | TVS_SHOWSELALWAYS,
                 CRect(0, 0, 0, 0), parent, IDC_CATEGORIES))
         return false;
     const wchar_t* labels[] = {L"All downloads", L"Queued", L"Downloading",

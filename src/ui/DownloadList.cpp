@@ -6,7 +6,7 @@
 
 bool DownloadList::CreateTable(CWnd* parent)
 {
-    if (!Create(WS_CHILD | WS_VISIBLE | WS_TABSTOP | LVS_REPORT,
+    if (!Create(WS_CHILD | WS_VISIBLE | WS_TABSTOP | LVS_REPORT | LVS_SHOWSELALWAYS,
                 CRect(0, 0, 0, 0), parent, 100))
         return false;
     SetExtendedStyle(LVS_EX_FULLROWSELECT | LVS_EX_HEADERDRAGDROP | LVS_EX_DOUBLEBUFFER);
