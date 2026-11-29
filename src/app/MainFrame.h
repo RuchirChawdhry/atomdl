@@ -18,6 +18,7 @@ public:
     BOOL PreTranslateMessage(MSG* message) override;
     void ApplyProgress(std::uint32_t progress);
     bool HasProgress(std::uint32_t progress) const;
+    bool TestInterface();
 
 protected:
     afx_msg void OnContextMenu(CWnd* window, CPoint point);

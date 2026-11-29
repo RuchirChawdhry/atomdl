@@ -56,17 +56,19 @@ public:
         m_pMainWnd = frame;
         const CString command(m_lpCmdLine);
         if (!frame->CreateControls(command == L"--demo" || command == L"--mailslot-ui-test" ||
-                                   command == L"--mailslot-loop-test"))
+                                   command == L"--mailslot-loop-test" || command == L"--interface-test"))
         {
             exitCode = 1;
             frame->DestroyWindow();
             return FALSE;
         }
 
-        if (command == L"--smoke-test" || command == L"--mailslot-ui-test")
+        if (command == L"--smoke-test" || command == L"--mailslot-ui-test" || command == L"--interface-test")
         {
             if (command == L"--mailslot-ui-test")
                 exitCode = TestProgress(*frame) ? 0 : 1;
+            if (command == L"--interface-test")
+                exitCode = frame->TestInterface() ? 0 : 1;
             frame->DestroyWindow();
             return FALSE;
         }

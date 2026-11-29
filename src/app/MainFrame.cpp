@@ -237,3 +237,34 @@ void MainFrame::OnUpdateBackend(CCmdUI* command)
 {
     command->Enable(FALSE);
 }
+
+bool MainFrame::TestInterface()
+{
+    if (::GetMenuItemCount(::GetMenu(GetSafeHwnd())) != 5 ||
+        downloadToolbar.GetToolBarCtrl().GetButtonCount() != 7 ||
+        viewToolbar.GetToolBarCtrl().GetButtonCount() != 4 ||
+        categories.GetCount() != 7 || downloads.GetHeaderCtrl()->GetItemCount() != 9 ||
+        downloads.GetItemCount() != 7)
+        return false;
+    downloads.SortBy(1);
+    if (downloads.GetItemText(0, 0) != L"sample.bin")
+        return false;
+    downloads.SortBy(1);
+    if (downloads.GetItemText(0, 0) != L"windows-sdk.iso")
+        return false;
+
+    HTREEITEM root = categories.GetRootItem();
+    HTREEITEM item = categories.GetChildItem(root);
+    for (int i = 1; i < static_cast<int>(Category::Completed); ++i)
+        item = categories.GetNextSiblingItem(item);
+    categories.SelectItem(item);
+    if (downloads.GetItemCount() != 2)
+        return false;
+    categories.SelectItem(root);
+    if (downloads.GetItemCount() != 7)
+        return false;
+    OnToggleBar(ID_VIEW_CATEGORIES);
+    const bool hidden = (categories.GetStyle() & WS_VISIBLE) == 0;
+    OnToggleBar(ID_VIEW_CATEGORIES);
+    return hidden && (categories.GetStyle() & WS_VISIBLE) != 0;
+}
