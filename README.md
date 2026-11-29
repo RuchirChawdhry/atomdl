@@ -15,7 +15,7 @@ ctest --preset release
 
 ## Status
 
-Development toward v0.1.0. The first application creates a native MFC frame. It does not yet download files.
+Development toward v0.2.0. The native interface includes menus, two toolbars, a status bar, a resizable category sidebar and a report-mode list. It does not yet download files. Backend commands are disabled. Run `AtomDL.exe --demo` to see sample records.
 
 Local mailslots will be the sole application messaging transport. Use standard Windows controls and measure actual behavior before adding complexity.
 
@@ -23,7 +23,7 @@ See [AGENTS.md](AGENTS.md) for development instructions.
 
 ## Screenshot CI
 
-Windows CI starts the actual AtomDL executable and captures its native window at 0%, 63% and 100% progress. The two updates arrive through its local mailslot. The capture utility verifies native control state and distinct rendered progress pixels, then saves PNGs using Win32 PrintWindow and Windows GDI+.
+Windows CI starts the actual AtomDL executable and captures its native window at 0%, 63% and 100% progress, plus interface interaction states and ordinary empty startup. The two updates arrive through its local mailslot. The capture utility verifies native control state and distinct rendered progress pixels, then saves PNGs using Win32 PrintWindow and Windows GDI+.
 
 Download the `AtomDL-screenshots` artifact from the [Windows CI runs](https://github.com/RuchirChawdhry/atomdl/actions). The screenshots show experimental progress values, not actual downloads.
 
@@ -32,3 +32,5 @@ To run the capture locally after building:
 ```powershell
 .\build\windows-x64\tests\Release\captureScreenshots.exe "$PWD\build\windows-x64\Release\AtomDL.exe" "$PWD\screenshots"
 ```
+
+See [native interface architecture](docs/native-interface.md) for module ownership and the experimental UI protocol.
