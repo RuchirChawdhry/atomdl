@@ -7,6 +7,8 @@
 #include <thread>
 #include <chrono>
 #include <array>
+#include <memory>
+#include "EsentDatabase.h"
 
 namespace
 {
@@ -74,6 +76,23 @@ public:
                 exitCode = frame->TestInterface() ? 0 : 1;
             frame->DestroyWindow();
             return FALSE;
+        }
+
+        if (command.IsEmpty())
+        {
+            try
+            {
+                database = std::make_unique<EsentDatabase>(
+                    DatabasePaths::Create(DatabasePaths::ApplicationRoot()));
+            }
+            catch (const std::exception& error)
+            {
+                const CStringA detail(error.what());
+                AfxMessageBox(CString(detail), MB_OK | MB_ICONERROR);
+                exitCode = 1;
+                frame->DestroyWindow();
+                return FALSE;
+            }
         }
 
         loopTest = command == L"--mailslot-loop-test";
@@ -195,6 +214,19 @@ public:
 
     int ExitInstance() override
     {
+        if (database)
+        {
+            try
+            {
+                database->Close();
+            }
+            catch (const std::exception& error)
+            {
+                OutputDebugStringA(error.what());
+                exitCode = 1;
+            }
+            database.reset();
+        }
         CWinApp::ExitInstance();
         return exitCode;
     }
@@ -204,6 +236,7 @@ private:
     bool loopTest = false;
     std::wstring slotName;
     UiMailbox mailbox;
+    std::unique_ptr<EsentDatabase> database;
 };
 
 AtomDLApp app;
