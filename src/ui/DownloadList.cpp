@@ -1,4 +1,5 @@
 #include "DownloadList.h"
+#include <shellapi.h>
 
 bool DownloadList::CreateTable(CWnd* parent)
 {
@@ -11,7 +12,15 @@ bool DownloadList::CreateTable(CWnd* parent)
     const int widths[] = {280, 90, 100, 80, 100, 80, 110, 150, 250};
     for (int i = 0; i < static_cast<int>(_countof(labels)); ++i)
         InsertColumn(i, labels[i], i >= 1 && i <= 5 ? LVCFMT_RIGHT : LVCFMT_LEFT, widths[i]);
-    InsertItem(0, L"Mailslot experiment");
+    icons.Create(16, 16, ILC_COLOR32 | ILC_MASK, 1, 1);
+    SHSTOCKICONINFO info{sizeof(info)};
+    if (SUCCEEDED(SHGetStockIconInfo(SIID_DOCNOASSOC, SHGSI_ICON | SHGSI_SMALLICON, &info)))
+    {
+        icons.Add(info.hIcon);
+        DestroyIcon(info.hIcon);
+    }
+    SetImageList(&icons, LVSIL_SMALL);
+    InsertItem(0, L"Mailslot experiment", 0);
     SetItemText(0, 3, L"0%");
     return true;
 }

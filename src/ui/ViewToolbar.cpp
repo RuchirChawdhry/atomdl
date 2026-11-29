@@ -15,9 +15,12 @@ bool ViewToolbar::CreateBar(CWnd* parent)
 
     if (!SetButtons(ids, _countof(ids)))
         return false;
+    GetToolBarCtrl().SendMessage(TB_LOADIMAGES, IDB_VIEW_SMALL_COLOR,
+                                  reinterpret_cast<LPARAM>(HINST_COMMCTRL));
+    const int images[] = {VIEW_PARENTFOLDER, VIEW_DETAILS, I_IMAGENONE, I_IMAGENONE};
     for (int index = 0; index < static_cast<int>(_countof(ids)); ++index)
     {
-        SetButtonInfo(index, ids[index], TBBS_BUTTON | TBBS_DISABLED, I_IMAGENONE);
+        SetButtonInfo(index, ids[index], TBBS_BUTTON | TBBS_DISABLED, images[index]);
         SetButtonText(index, labels[index]);
     }
     GetToolBarCtrl().SendMessage(TB_SETMAXTEXTROWS, 1);

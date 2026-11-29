@@ -9,4 +9,7 @@ class CategoryTree final : public CTreeCtrl
 public:
     bool CreateTree(CWnd* parent);
     Category Selected() const;
+
+private:
+    CImageList icons;
 };
