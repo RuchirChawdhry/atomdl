@@ -19,6 +19,7 @@ public:
     std::optional<DownloadRecord> Get(std::int32_t id);
     std::vector<DownloadRecord> Enumerate();
     bool Update(const DownloadRecord& record);
+    bool Delete(std::int32_t id);
 
 private:
     enum Column : std::size_t { Id, Url, Filename, DestinationPath, Status, TotalBytes,

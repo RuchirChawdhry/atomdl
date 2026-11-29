@@ -137,6 +137,24 @@ void TestUpdate(EsentDatabase& database)
     std::cout << "updates=3 stable_id=passed null_reset=passed missing=passed isolation=passed\n";
 }
 
+void TestDelete(EsentDatabase& database)
+{
+    DownloadStore store(database);
+    DownloadRecord first = Sample();
+    first.id = store.Insert(first);
+    DownloadRecord second = Sample();
+    second.id = store.Insert(second);
+    Require(store.Delete(first.id), "Delete existing ID");
+    Require(!store.Get(first.id) && !store.Delete(first.id), "Deleted ID absent");
+    Require(store.Enumerate() == std::vector<DownloadRecord>{second}, "Other record unchanged");
+    DownloadRecord third = Sample();
+    third.id = store.Insert(third);
+    Require(third.id > second.id, "ID not reused");
+    Require(store.Delete(second.id) && store.Delete(third.id), "Delete remaining records");
+    Require(store.Enumerate().empty(), "Empty after deletion");
+    std::cout << "deleted=3 missing=passed stable_ids=passed empty=passed\n";
+}
+
 int main(int argc, char** argv)
 {
     try
@@ -154,6 +172,8 @@ int main(int argc, char** argv)
             TestEnumerate(database);
         else if (scenario == "update")
             TestUpdate(database);
+        else if (scenario == "delete")
+            TestDelete(database);
         else
             throw std::runtime_error("Unknown test");
         database.Close();

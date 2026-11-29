@@ -234,4 +234,16 @@ bool DownloadStore::Update(const DownloadRecord& record)
         throw;
     }
 }
+bool DownloadStore::Delete(std::int32_t id)
+{
+    Transaction transaction(session);
+    if (!Seek(id))
+    {
+        transaction.Commit();
+        return false;
+    }
+    CheckJet(JetDelete(session, table), "Delete download");
+    transaction.Commit();
+    return true;
+}
 }
