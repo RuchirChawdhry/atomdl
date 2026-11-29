@@ -7,9 +7,11 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 set(CMAKE_MFC_FLAG 1)
 
+add_subdirectory(src/storage)
+
 add_executable(AtomDL WIN32 src/app/AtomDL.cpp src/app/MainFrame.cpp src/ipc/UiMailbox.cpp src/ui/DownloadList.cpp resources/AtomDL.rc src/ui/DownloadToolbar.cpp src/ui/ViewToolbar.cpp src/ui/StatusBar.cpp src/ui/CategoryTree.cpp src/ui/PaneDivider.cpp src/ui/DemoRecords.cpp)
 target_include_directories(AtomDL PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/resources")
-target_link_libraries(AtomDL PRIVATE comctl32 shell32 uxtheme)
+target_link_libraries(AtomDL PRIVATE comctl32 shell32 uxtheme AtomDLStorage)
 target_compile_definitions(AtomDL PRIVATE UNICODE _UNICODE)
 target_compile_options(AtomDL PRIVATE /W4 /permissive- /utf-8)
 
