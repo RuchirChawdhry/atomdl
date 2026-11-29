@@ -6,6 +6,9 @@
 #include "../../resources/resource.h"
 #include <algorithm>
 #include <uxtheme.h>
+#include <shellapi.h>
+#include <shlobj.h>
+#include <filesystem>
 
 BEGIN_MESSAGE_MAP(MainFrame, CFrameWnd)
     ON_WM_SIZE()
@@ -17,6 +20,8 @@ BEGIN_MESSAGE_MAP(MainFrame, CFrameWnd)
     ON_COMMAND(ID_DOWNLOAD_PAUSE, &MainFrame::OnPause)
     ON_COMMAND(ID_DOWNLOAD_STOP, &MainFrame::OnStop)
     ON_COMMAND(ID_DOWNLOAD_RETRY, &MainFrame::OnRetry)
+    ON_COMMAND(ID_DOWNLOAD_OPEN, &MainFrame::OnOpenFile)
+    ON_COMMAND(ID_DOWNLOAD_FOLDER, &MainFrame::OnOpenFolder)
     ON_COMMAND_RANGE(ID_BITS_PRIORITY_FOREGROUND, ID_BITS_PRIORITY_LOW, &MainFrame::OnPriority)
     ON_UPDATE_COMMAND_UI_RANGE(ID_BITS_PRIORITY_FOREGROUND, ID_BITS_PRIORITY_LOW, &MainFrame::OnUpdatePriority)
     ON_COMMAND(ID_ADD_URL, &MainFrame::OnAddUrl)
@@ -199,8 +204,8 @@ void MainFrame::OnContextMenu(CWnd* window, CPoint point)
     popup.AppendMenu(MF_POPUP, reinterpret_cast<UINT_PTR>(priorities.Detach()), L"Priority");
     popup.AppendMenu(MF_SEPARATOR);
     popup.AppendMenu(MF_STRING | (CanCommand(ID_DOWNLOAD_REMOVE) ? MF_ENABLED : MF_GRAYED), ID_DOWNLOAD_REMOVE, L"Remove");
-    popup.AppendMenu(MF_STRING | MF_GRAYED, ID_DOWNLOAD_OPEN, L"Open file");
-    popup.AppendMenu(MF_STRING | MF_GRAYED, ID_DOWNLOAD_FOLDER, L"Open containing folder");
+    popup.AppendMenu(MF_STRING | (CanCommand(ID_DOWNLOAD_OPEN) ? MF_ENABLED : MF_GRAYED), ID_DOWNLOAD_OPEN, L"Open file");
+    popup.AppendMenu(MF_STRING | (CanCommand(ID_DOWNLOAD_FOLDER) ? MF_ENABLED : MF_GRAYED), ID_DOWNLOAD_FOLDER, L"Open containing folder");
     popup.TrackPopupMenu(TPM_LEFTALIGN | TPM_RIGHTBUTTON, point.x, point.y, this);
 }
 
@@ -556,6 +561,8 @@ bool MainFrame::CanCommand(UINT id) const
     if (id >= ID_BITS_PRIORITY_FOREGROUND && id <= ID_BITS_PRIORITY_LOW)
         return record->bitsJobId && record->status != DownloadStatus::Completed &&
             record->status != DownloadStatus::Cancelled && record->bitsState != BG_JOB_STATE_TRANSFERRED;
+    if (id == ID_DOWNLOAD_OPEN || id == ID_DOWNLOAD_FOLDER)
+        return record->status == DownloadStatus::Completed && !record->destinationPath.empty();
     if (id == ID_DOWNLOAD_RETRY)
         return (record->status == DownloadStatus::Failed || record->status == DownloadStatus::Cancelled) &&
             !record->destinationPath.empty();
@@ -647,4 +654,30 @@ void MainFrame::OnUpdatePriority(CCmdUI* command)
     command->Enable(CanCommand(command->m_nID));
     const auto selected = SelectedRecord();
     command->SetCheck(selected && selected->bitsPriority == command->m_nID - ID_BITS_PRIORITY_FOREGROUND);
+}
+
+void MainFrame::OnOpenFile()
+{
+    if (!CanCommand(ID_DOWNLOAD_OPEN)) return;
+    const auto selected = SelectedRecord();
+    const HINSTANCE result = ShellExecuteW(GetSafeHwnd(), L"open", selected->destinationPath.c_str(),
+        nullptr, nullptr, SW_SHOWNORMAL);
+    if (reinterpret_cast<INT_PTR>(result) <= 32)
+        statusBar.SetPaneText(0, L"Could not open the completed file");
+}
+void MainFrame::OnOpenFolder()
+{
+    if (!CanCommand(ID_DOWNLOAD_FOLDER)) return;
+    const auto selected = SelectedRecord();
+    PIDLIST_ABSOLUTE item = ILCreateFromPathW(selected->destinationPath.c_str());
+    if (!item)
+    {
+        statusBar.SetPaneText(0, L"Completed file not found");
+        return;
+    }
+    const HRESULT initialized = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    const HRESULT result = SHOpenFolderAndSelectItems(item, 0, nullptr, 0);
+    ILFree(item);
+    if (SUCCEEDED(initialized)) CoUninitialize();
+    if (FAILED(result)) statusBar.SetPaneText(0, L"Could not open containing folder");
 }

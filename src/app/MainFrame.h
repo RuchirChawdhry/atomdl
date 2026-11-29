@@ -39,6 +39,8 @@ protected:
     afx_msg void OnPause();
     afx_msg void OnStop();
     afx_msg void OnRetry();
+    afx_msg void OnOpenFile();
+    afx_msg void OnOpenFolder();
     afx_msg void OnPriority(UINT id);
     afx_msg void OnUpdatePriority(CCmdUI* command);
     void SendSelected(ipc::StorageOp operation);
