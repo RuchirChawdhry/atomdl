@@ -104,6 +104,35 @@ void Concurrent()
         Require(errors == 0, "Concurrent identity");
     }
 }
+void Interning()
+{
+    const auto prefix = Prefix();
+    std::vector<std::wstring> names;
+    for (unsigned i = 0; i < 4000; ++i) names.push_back(prefix + std::to_wstring(i));
+    std::unordered_map<std::wstring, unsigned> strings;
+    auto start = Clock::now();
+    for (unsigned i = 0; i < names.size(); ++i) strings.emplace(names[i], i);
+    Rate("map_insert", names.size(), start);
+    start = Clock::now();
+    for (unsigned r = 0; r < 20; ++r)
+        for (unsigned i = 0; i < names.size(); ++i) Require(strings.at(names[i]) == i, "Map lookup");
+    Rate("map_string_lookup", names.size() * 20, start);
+    std::vector<ATOM> ids;
+    std::unordered_map<ATOM, unsigned> indexed;
+    for (unsigned i = 0; i < names.size(); ++i)
+    {
+        const ATOM id = AddAtomW(names[i].c_str());
+        Require(id != 0, "Intern atom");
+        ids.push_back(id);
+        indexed.emplace(id, i);
+    }
+    start = Clock::now();
+    for (unsigned r = 0; r < 20; ++r)
+        for (unsigned i = 0; i < names.size(); ++i) Require(indexed.at(ids[i]) == i, "Atom-key map");
+    Rate("map_atom_lookup", names.size() * 20, start);
+    for (ATOM id : ids) DeleteAtom(id);
+    Baseline(false, 4000);
+}
 int wmain(int argc, wchar_t** argv)
 {
     try
@@ -121,6 +150,7 @@ int wmain(int argc, wchar_t** argv)
             std::cout << "requested_buckets=" << buckets << '\n';
             Baseline(false, 8000);
         }
+        else if (mode == L"interning") Interning();
         else throw std::runtime_error("Unknown mode");
         return 0;
     }
