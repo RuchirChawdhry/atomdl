@@ -159,7 +159,8 @@ int wmain(int argc, wchar_t** argv)
 
         STARTUPINFOW startup{};
         startup.cb = sizeof(startup);
-        Require(CreateProcessW(argv[1], nullptr, nullptr, nullptr, FALSE, 0,
+        std::wstring command = L"\"" + std::wstring(argv[1]) + L"\" --demo";
+        Require(CreateProcessW(argv[1], command.data(), nullptr, nullptr, FALSE, 0,
                                nullptr, nullptr, &startup, &process) != FALSE,
                 "CreateProcessW");
         window = WaitForWindow(process.dwProcessId);

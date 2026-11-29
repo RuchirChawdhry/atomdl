@@ -54,14 +54,15 @@ public:
         }
 
         m_pMainWnd = frame;
-        if (!frame->CreateControls())
+        const CString command(m_lpCmdLine);
+        if (!frame->CreateControls(command == L"--demo" || command == L"--mailslot-ui-test" ||
+                                   command == L"--mailslot-loop-test"))
         {
             exitCode = 1;
             frame->DestroyWindow();
             return FALSE;
         }
 
-        const CString command(m_lpCmdLine);
         if (command == L"--smoke-test" || command == L"--mailslot-ui-test")
         {
             if (command == L"--mailslot-ui-test")

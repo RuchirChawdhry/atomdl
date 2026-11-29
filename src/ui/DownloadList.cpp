@@ -23,10 +23,7 @@ bool DownloadList::CreateTable(CWnd* parent)
         DestroyIcon(info.hIcon);
     }
     SetImageList(&icons, LVSIL_SMALL);
-    DownloadRecord sample;
-    sample.cells[0] = L"Mailslot experiment";
-    sample.cells[3] = L"0%";
-    SetRecords({sample});
+
     return true;
 }
 

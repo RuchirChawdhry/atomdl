@@ -12,7 +12,7 @@
 class MainFrame final : public CFrameWnd
 {
 public:
-    bool CreateControls();
+    bool CreateControls(bool demonstration = false);
     void RecalcLayout(BOOL notify = TRUE) override;
     void ResizeSidebar(int width);
     BOOL PreTranslateMessage(MSG* message) override;

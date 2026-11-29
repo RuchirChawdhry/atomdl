@@ -1,4 +1,5 @@
 #include "MainFrame.h"
+#include "../ui/DemoRecords.h"
 #include "../../resources/resource.h"
 #include <algorithm>
 
@@ -17,7 +18,7 @@ BEGIN_MESSAGE_MAP(MainFrame, CFrameWnd)
     ON_COMMAND(ID_HELP_ABOUT, &MainFrame::OnAbout)
 END_MESSAGE_MAP()
 
-bool MainFrame::CreateControls()
+bool MainFrame::CreateControls(bool demonstration)
 {
     HMENU menu = ::LoadMenuW(AfxGetResourceHandle(), MAKEINTRESOURCEW(IDR_MAINMENU));
     if (menu == nullptr || !::SetMenu(GetSafeHwnd(), menu))
@@ -41,6 +42,8 @@ bool MainFrame::CreateControls()
         return false;
     progressBar.SetRange32(0, 100);
 
+    if (demonstration)
+        downloads.SetRecords(DemoRecords());
     statusBar.SetCounts(downloads.RecordCount(), downloads.ActiveCount());
     RecalcLayout();
     return true;
