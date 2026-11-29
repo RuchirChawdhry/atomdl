@@ -70,6 +70,9 @@ bool MainFrame::CreateControls(bool demonstration)
     nativeProperties.Identify(downloads.GetSafeHwnd(), L"AtomDL.DownloadList");
     nativeProperties.Identify(downloads.GetHeaderCtrl()->GetSafeHwnd(), L"AtomDL.DownloadHeader");
 
+    nativeProperties.Set(GetSafeHwnd(), L"AtomDL.SchemaVersion", 2);
+    nativeProperties.Set(GetSafeHwnd(), L"AtomDL.DemoMode", demonstration);
+    nativeProperties.Set(GetSafeHwnd(), L"AtomDL.ProcessId", GetCurrentProcessId());
     statusBar.ShowProgress(demonstration);
     ApplySystemAppearance();
 

@@ -6,7 +6,7 @@ void WindowProperties::Set(HWND window, const wchar_t* name, ULONG_PTR value)
 {
     // Encode scalar zero as one. Never store process-local pointers.
     for (const Entry& entry : entries)
-        if (entry.window == window && Name(Scope::Global, entry.key->Id()) == name)
+        if (entry.window == window && entry.name == name)
         {
             if (reinterpret_cast<ULONG_PTR>(GetPropW(window, entry.key->Key())) != value + 1 &&
                 !SetPropW(window, entry.key->Key(), reinterpret_cast<HANDLE>(value + 1)))
@@ -16,7 +16,7 @@ void WindowProperties::Set(HWND window, const wchar_t* name, ULONG_PTR value)
     auto key = std::make_unique<Atom>(Scope::Global, name);
     if (!SetPropW(window, key->Key(), reinterpret_cast<HANDLE>(value + 1)))
         throw std::runtime_error("SetProp");
-    entries.push_back({window, std::move(key)});
+    entries.push_back({window, name, std::move(key)});
 }
 void WindowProperties::Identify(HWND window, const wchar_t* role)
 {

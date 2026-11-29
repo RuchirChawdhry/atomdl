@@ -19,6 +19,7 @@ private:
     struct Entry
     {
         HWND window;
+        std::wstring name;
         std::unique_ptr<Atom> key;
     };
     std::vector<Entry> entries;
