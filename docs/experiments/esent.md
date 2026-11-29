@@ -53,3 +53,30 @@ Each scenario creates its own temporary ESENT database. The storage module uses 
 - `Ordered`: uses JetMove on date, total size and downloaded size indexes. NULL sizes precede known sizes in ascending traversal. ID is the tie breaker; reverse traversal reverses ties too.
 
 The caller supplies timestamps and owns the database session. The store must be destroyed before closing its database. UI integration, storage worker ownership, mailslot protocol, performance benchmarks and abrupt-process recovery remain later phases. No release is published at this stage.
+
+## E013–E016: Storage worker and application integration
+
+All tests use isolated temporary databases on Windows Server 2022.
+
+| Test | Observed result |
+| --- | --- |
+| esent.worker | Worker-owned database and session lifecycle, orderly shutdown and reopening passed |
+| esent.commands | Binary insert, update, delete and query dispatch; Unicode and queued-command draining passed |
+| esent.catalog | Empty and changed catalog snapshots, Unicode, indexed category and indexed sorting passed |
+| mfc.catalog | Preseeded catalog reopening, real MFC list population, URL parsing and insertion, category selection, date index order in both directions and stable-ID deletion passed |
+
+[Final Phase III Windows CI](https://github.com/RuchirChawdhry/atomdl/actions/runs/46276993688): 22 of 22 tests passed. The MFC catalog integration test completed in 1.05 s, including seed database creation and reopening. This is not a performance benchmark. [Independent screenshot CI](https://github.com/RuchirChawdhry/atomdl/actions/runs/46276993680): 14 PNGs captured and published.
+
+The initial MFC catalog integration test failed. Commit da206960 separated URL extra information from the path and removed an assumption that generated IDs are consecutive after reopening. The corrected test passed.
+
+The end-to-end test exercises the same URL parser and insertion path as Add URL, but does not automate interaction with the modal dialog. Cross-process restart persistence, crash recovery and storage benchmarks remain Phase IV work.
+
+## Phase III architecture
+
+- Normal startup opens the application database at %LOCALAPPDATA%/AtomDL/database/AtomDL.edb. The storage thread owns all ESENT handles and closes them before joining.
+- Storage and Catalog mailslots carry binary commands and typed catalog events. Each datagram is limited to 256 KiB in this implementation. No application delivery acknowledgements, request IDs, custom Windows messages or polling.
+- A startup future synchronizes thread initialization only; a native stop event allows cancellation of a failed shutdown send. Neither carries catalog messages.
+- Complete snapshots use Begin, Record and End events. Database errors are displayed in the status bar. The query fields identify the selected view rather than an individual request.
+- Category selection uses ByStatus; date and byte sorting uses native indexes. Combined filtering and sorting intersects the matching ID set with native index order. Global counts currently enumerate the full catalog. Optimization and larger workloads are deferred.
+- Add URL parses an HTTP/HTTPS URL with WinHttpCrackUrl only; it does not contact the network. Destination and unknown size remain unset until transfer support. Remove deletes database entries, not files.
+- Demo mode remains independent of the persistent catalog. Unsupported sort columns use the existing UI sort. Transfer commands remain disabled.

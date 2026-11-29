@@ -1,6 +1,6 @@
 # Native interface architecture
 
-AtomDL v0.2.1 uses standard MFC and Win32 controls. The interface has no owner-drawn cells, custom painting or third-party GUI dependencies.
+AtomDL uses standard MFC and Win32 controls. The interface has no owner-drawn cells, custom painting or third-party GUI dependencies.
 
 ## Modules
 
@@ -15,27 +15,32 @@ AtomDL v0.2.1 uses standard MFC and Win32 controls. The interface has no owner-d
 | src/ui/ViewToolbar.cpp | View commands |
 | src/ui/StatusBar.cpp | Readiness, counts and speed |
 | src/ui/DemoRecords.cpp | Explicit demonstration records |
+| src/ui/CatalogDisplay.cpp | Format typed storage records for the native list view |
+| src/ui/AddUrlDialog.cpp | Native URL entry dialog and URL parsing |
+| src/storage/StorageWorker.cpp | Own ESENT handles, process storage commands and publish catalog snapshots |
+| src/ipc/StorageProtocol.cpp | Binary storage commands and catalog events |
+| src/ipc/DatagramMailbox.cpp | Overlapped variable-length local mailslot I/O |
 | src/ipc/UiMailbox.cpp | Overlapped local mailslot reads |
 | resources/AtomDL.rc | Native menus, toolbar resources, bitmap images, accelerators, version resources and strings |
 
-The frame owns controls and coordinates their layout. MFC lays out the control bars. The remaining client area contains a native static category caption, tree, divider and report list. The status bar owns a standard progress control that is visible in demo mode. The divider uses native mouse events, not custom rendering. The table owns the experimental in-memory records. Numeric sort keys are separate from formatted strings. Category selection changes the displayed records, not the underlying data.
+The frame owns controls and coordinates their layout. MFC lays out the control bars. The remaining client area contains a native static category caption, tree, divider and report list. The status bar owns a standard progress control that is visible in demo mode. The divider uses native mouse events, not custom rendering. Normal startup presents persistent records published by the storage worker. List item data stores stable database IDs. Demo mode retains its independent sample records. Date and byte sorting and category filtering use ESENT indexes; other sorting uses existing UI keys.
 
 ## Commands
 
-View commands toggle bars and the tree, refresh the table and toggle columns. F6 moves focus between the tree and table; Ctrl+F6 toggles the sidebar. F5 refreshes the view. Ctrl+Q exits. Backend commands remain disabled. No transfer engine exists yet.
+View commands toggle bars and the tree, refresh the table and toggle columns. F6 moves focus between the tree and table; Ctrl+F6 toggles the sidebar. F5 refreshes the view. Ctrl+Q exits. Add URL creates a queued catalog entry. Remove deletes selected catalog entries only. Transfer commands remain disabled. No transfer engine exists yet.
 
 ## Messaging
 
-The experimental UI mailslot is `\\.\mailslot\AtomDL\UI-<PID>`. Its message is a 32-bit unsigned progress value. The main thread waits for overlapped completion and GUI input with MsgWaitForMultipleObjectsEx. Nonblocking PeekMessage dispatch preserves MFC pretranslation and normal native window messages. Application updates use the mailslot, not custom window messages. The progress value updates the first demonstration record and status counts. This is a prototype interface, not a general download protocol.
+The experimental UI mailslot is `\\.\mailslot\AtomDL\UI-<PID>`. Its message is a 32-bit unsigned progress value. The main thread waits for overlapped completion and GUI input with MsgWaitForMultipleObjectsEx. Nonblocking PeekMessage dispatch preserves MFC pretranslation and normal native window messages. Application updates use the mailslot, not custom window messages. The progress value updates the first demonstration record and status counts. This is a demo progress protocol. Normal startup also opens Storage-<PID> and Catalog-<PID> local mailslots; the worker owns ESENT and publishes complete typed snapshots. See [ESENT experiments](experiments/esent.md).
 
 ## Verification
 
 - Run `ctest --preset release -V` for native control and existing mailslot tests.
-- Start AtomDL without arguments for the empty application.
+- Start AtomDL without arguments for the persistent catalog.
 - Start AtomDL with `--demo` for the deterministic demonstration dataset.
 - The separate Screenshots workflow captures each scenario independently without running tests. See the repository screenshots directory or the workflow artifacts.
 - Windows Server 2022 is the CI environment. Windows 11 desktop validation is separate.
 
 ## Scope
 
-No actual downloads, persistence, browser integration or settings backend in v0.2. Future commits can replace the record model and individual native controls independently.
+No actual downloads, browser integration or settings backend yet. Persistent catalog operations are implemented in v0.3 Phase III. Phase IV adds recovery and performance experiments before release.

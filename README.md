@@ -15,9 +15,9 @@ ctest --preset release
 
 ## Status
 
-Development version 0.2.2. The native interface includes menus, two toolbars, a status bar, a resizable category sidebar and a report-mode list. It does not yet download files. Backend commands are disabled. Run `AtomDL.exe --demo` to see sample records.
+Development toward v0.3.0 (executable version 0.2.2 until release). The native interface includes menus, two toolbars, a status bar, a resizable category sidebar and a report-mode list. It does not yet download files. Add URL and Remove operate on the persistent ESENT catalog; transfer commands remain disabled. Normal startup loads the catalog from `%LOCALAPPDATA%\AtomDL\database\AtomDL.edb`. Run `AtomDL.exe --demo` to see sample records.
 
-Local mailslots will be the sole application messaging transport. Use standard Windows controls and measure actual behavior before adding complexity.
+Local mailslots are the sole application messaging transport. Use standard Windows controls and measure actual behavior before adding complexity.
 
 See [AGENTS.md](AGENTS.md) for development instructions.
 
