@@ -276,5 +276,27 @@
       "records": 10000,
       "repeats": 2
     }
+  ],
+  "E031": [
+    {
+      "profile": "default",
+      "records": 10000,
+      "repeats": 2
+    },
+    {
+      "profile": "default",
+      "records": 100000,
+      "repeats": 2
+    },
+    {
+      "profile": "minimal",
+      "records": 10000,
+      "repeats": 2
+    },
+    {
+      "profile": "minimal",
+      "records": 100000,
+      "repeats": 2
+    }
   ]
 }

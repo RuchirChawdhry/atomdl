@@ -100,5 +100,12 @@ inline Profile Configuration(const std::string& name)
         profile.recovery = true;
         return profile;
     }
+    if (name == "minimal")
+    {
+        profile.parameters = {PARAM(EnableAdvanced, 1), PARAM(MaxSessions, 4),
+            PARAM(MaxOpenTables, 32), PARAM(MaxCursors, 64), PARAM(MaxTemporaryTables, 0)};
+        profile.recovery = true;
+        return profile;
+    }
     throw std::runtime_error("Unknown configuration: " + name);
 }

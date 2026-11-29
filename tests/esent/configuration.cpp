@@ -263,6 +263,17 @@ int Benchmark(const Profile& profile, int count, const DatabasePaths& paths)
             std::cout << "mixed_durable_catalog=passed\n";
         }
         Require(store.Get(ids[(profile.updates - 1) % count])->downloadedBytes == profile.updates, "Updated value");
+        // Verify update/delete/rollback on the exact configured engine.
+        const auto original = store.Get(ids[0]);
+        {
+            storage::StorageTransaction transaction(database.Session());
+            Require(store.Delete(ids[0]), "Delete in transaction");
+            Require(!store.Get(ids[0]), "Deleted key absent");
+            transaction.Rollback();
+        }
+        Require(store.Get(ids[0]) == original, "Rollback restored record");
+        Require(store.Ordered(storage::DownloadOrder::TotalBytes).size() == static_cast<std::size_t>(count), "Size index");
+        std::cout << "configured_crud_rollback=passed\n";
         Memory("after_update");
         Dump("after_workload", database.Session());
     }
