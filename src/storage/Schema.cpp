@@ -18,6 +18,17 @@ JET_COLUMNID AddColumn(JET_SESID session, JET_TABLEID table, const char* name,
     return id;
 }
 
+void EnsureIndex(JET_SESID session, JET_TABLEID table, const char* name,
+                 const char* key, unsigned long length, JET_GRBIT flags)
+{
+    const JET_ERR result = JetSetCurrentIndexA(session, table, name);
+    if (result == JET_errIndexNotFound)
+        CheckJet(JetCreateIndexA(session, table, name, flags, key, length, 0), name);
+    else
+        CheckJet(result, name);
+    CheckJet(JetSetCurrentIndexA(session, table, nullptr), "Reset index");
+}
+
 void EnsureDownloads(JET_SESID session, JET_DBID database)
 {
     JET_TABLEID table = JET_tableidNil;
@@ -40,6 +51,16 @@ void EnsureDownloads(JET_SESID session, JET_DBID database)
     }
     else
         CheckJet(result, "Open Downloads");
+    constexpr char primary[] = "+Id\0";
+    constexpr char status[] = "+Status\0+Id\0";
+    constexpr char date[] = "+DateAdded\0+Id\0";
+    constexpr char size[] = "+TotalBytes\0+Id\0";
+    constexpr char downloaded[] = "+DownloadedBytes\0+Id\0";
+    EnsureIndex(session, table, "Primary", primary, sizeof(primary), JET_bitIndexPrimary | JET_bitIndexUnique);
+    EnsureIndex(session, table, "ByStatus", status, sizeof(status), 0);
+    EnsureIndex(session, table, "ByDateAdded", date, sizeof(date), 0);
+    EnsureIndex(session, table, "BySize", size, sizeof(size), 0);
+    EnsureIndex(session, table, "ByDownloaded", downloaded, sizeof(downloaded), 0);
     CheckJet(JetCloseTable(session, table), "Close Downloads");
 }
 

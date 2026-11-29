@@ -23,3 +23,7 @@ Acceptance: creation is reported once; reopening reports an existing database; b
 ## E004: Typed schema
 
 Verify two tables, all 14 column definitions, Unicode code pages and the schema version through JET metadata calls. Reopen and verify again. Results: pending Windows CI.
+
+## E005: Native indexes
+
+Create the primary ID index and four compound indexes with ID as the tie breaker. Select every index after creation and reopening. Results: pending Windows CI.

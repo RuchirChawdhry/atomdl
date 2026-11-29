@@ -42,6 +42,9 @@ void VerifySchema(EsentDatabase& database)
         {"ErrorCode", JET_coltypLong, 0, 0}};
     for (const ExpectedColumn& column : downloads)
         VerifyColumn(session, table, column);
+    const char* indexes[] = {"Primary", "ByStatus", "ByDateAdded", "BySize", "ByDownloaded"};
+    for (const char* index : indexes)
+        CheckJet(JetSetCurrentIndexA(session, table, index), index);
     CheckJet(JetCloseTable(session, table), "Close Downloads");
 
     CheckJet(JetOpenTableA(session, database.Handle(), "Metadata", nullptr, 0, 0, &table), "Metadata");
@@ -72,7 +75,7 @@ int main()
             VerifySchema(database);
             database.Close();
         }
-        std::cout << "tables=2 download_columns=12 metadata_columns=2 schema_version=1 reopen=passed\n";
+        std::cout << "tables=2 download_columns=12 metadata_columns=2 schema_version=1 download_indexes=5 reopen=passed\n";
         return 0;
     }
     catch (const std::exception& error)
