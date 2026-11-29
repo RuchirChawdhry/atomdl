@@ -65,3 +65,13 @@ ctest --preset release -R '^atoms\.' -V
 For a normal persistent catalog, start AtomDL without arguments. The inspector is read-only. No third-party runtime dependency.
 
 References: [Atom tables](https://learn.microsoft.com/en-us/windows/win32/dataxchg/about-atom-tables), [GlobalAddAtomW](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-globaladdatomw), [Window station access rights](https://learn.microsoft.com/en-us/windows/win32/winstation/window-station-security-and-access-rights), [SetProp](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setpropw).
+
+## Native application integration results
+
+[CI 46286280896](https://github.com/RuchirChawdhry/atomdl/actions/runs/46286280896): 59 executed tests passed, four skipped, zero failed. The independent application test discovered all nine semantic HWNDs and five endpoint names from a real persistent catalog. Selection ID and count, category, sidebar visibility and orderly window disappearance passed. 100 sidebar toggles took 3126.4 ms including the test's 25 ms observation polling. 10,000 external property reads took 8.0807 ms. These are external observations, not isolated UI rendering costs.
+
+The security diagnostic in this run reported session 2, WinSta0, integrity RID 12288, job membership and UI restriction flags of zero. Direct global additions for all four tested prefixes succeeded. The failures in atoms.global, atoms.cross_process, atoms.termination and atoms.protocol therefore cannot be attributed to a confirmed job UI restriction. Their access-denied probe results remain unresolved. Tests do not modify access rights.
+
+[Independent screenshot CI 46286482388](https://github.com/RuchirChawdhry/atomdl/actions/runs/46286482388) captured all 26 screenshots. [Atom Inspector](https://github.com/RuchirChawdhry/atomdl/blob/main/screenshots/26-atom-inspector.png) was visually checked: all nine roles, the seven-row persistent catalog state and all five endpoint names appear. The screenshot workflow does not run tests.
+
+Orderly cleanup verifies the windows are gone, not the global reference counts after a crash. Cross-session and cross-integrity comparisons still require distinct sessions or integrity levels. The v0.5 release gate rejects skipped atom tests; do not treat the four skipped cases as verified.
