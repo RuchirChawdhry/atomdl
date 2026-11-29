@@ -197,6 +197,70 @@ void TestTransactions(EsentDatabase& database)
     std::cout << "grouped_insert_update_delete=passed explicit_rollback=passed scope_rollback=passed commit=passed\n";
 }
 
+std::vector<std::int32_t> Ids(const std::vector<DownloadRecord>& records)
+{
+    std::vector<std::int32_t> ids;
+    for (const DownloadRecord& record : records)
+        ids.push_back(record.id);
+    return ids;
+}
+
+void TestQueries(EsentDatabase& database)
+{
+    DownloadStore store(database);
+    Require(store.ByStatus(DownloadStatus::Queued).empty(), "Empty status range");
+    Require(store.Ordered(storage::DownloadOrder::DateAdded).empty(), "Empty date index");
+
+    DownloadRecord a = Sample();
+    a.status = DownloadStatus::Completed;
+    a.dateAdded = 30; a.totalBytes = 9000000000LL; a.downloadedBytes = 9000000000LL;
+    a.id = store.Insert(a);
+    DownloadRecord b = Sample();
+    b.status = DownloadStatus::Queued;
+    b.dateAdded = 10; b.totalBytes.reset(); b.downloadedBytes = 0;
+    b.id = store.Insert(b);
+    DownloadRecord c = Sample();
+    c.status = DownloadStatus::Completed;
+    c.dateAdded = 20; c.totalBytes = 100; c.downloadedBytes = 100;
+    c.id = store.Insert(c);
+    DownloadRecord d = Sample();
+    d.status = DownloadStatus::Paused;
+    d.dateAdded = 20; d.totalBytes = 100; d.downloadedBytes = 50;
+    d.id = store.Insert(d);
+
+    Require(Ids(store.ByStatus(DownloadStatus::Completed)) ==
+            std::vector<std::int32_t>{a.id, c.id}, "Compound status range");
+    Require(Ids(store.ByStatus(DownloadStatus::Queued)) ==
+            std::vector<std::int32_t>{b.id}, "First status range");
+    Require(Ids(store.ByStatus(DownloadStatus::Paused)) ==
+            std::vector<std::int32_t>{d.id}, "Middle status range");
+    Require(store.ByStatus(DownloadStatus::Downloading).empty() &&
+            store.ByStatus(DownloadStatus::Cancelled).empty(), "Missing status ranges");
+
+    Require(Ids(store.Ordered(storage::DownloadOrder::DateAdded)) ==
+            std::vector<std::int32_t>{b.id, c.id, d.id, a.id}, "Date order and ID tie breaker");
+    Require(Ids(store.Ordered(storage::DownloadOrder::DateAdded, true)) ==
+            std::vector<std::int32_t>{a.id, d.id, c.id, b.id}, "Reverse date order");
+    Require(Ids(store.Ordered(storage::DownloadOrder::TotalBytes)) ==
+            std::vector<std::int32_t>{b.id, c.id, d.id, a.id}, "Nullable size order");
+    Require(Ids(store.Ordered(storage::DownloadOrder::TotalBytes, true)) ==
+            std::vector<std::int32_t>{a.id, d.id, c.id, b.id}, "Reverse size order");
+    Require(Ids(store.Ordered(storage::DownloadOrder::DownloadedBytes)) ==
+            std::vector<std::int32_t>{b.id, d.id, c.id, a.id}, "Downloaded size order");
+
+    b.status = DownloadStatus::Completed;
+    Require(store.Update(b), "Update indexed status");
+    Require(Ids(store.ByStatus(DownloadStatus::Completed)) ==
+            std::vector<std::int32_t>{a.id, b.id, c.id}, "Updated index range");
+    Require(store.Delete(c.id), "Delete indexed row");
+    Require(Ids(store.ByStatus(DownloadStatus::Completed)) ==
+            std::vector<std::int32_t>{a.id, b.id}, "Deleted row absent from index");
+    Require(store.Get(d.id) == d, "Primary seek after range");
+    Require(Ids(store.Enumerate()) == std::vector<std::int32_t>{a.id, b.id, d.id}, "Primary traversal after range");
+    std::cout << "native_status_ranges=passed date_order=passed size_order=passed downloaded_order=passed "
+                 "null_order=passed index_mutations=passed cursor_reuse=passed\n";
+}
+
 int main(int argc, char** argv)
 {
     try
@@ -218,6 +282,8 @@ int main(int argc, char** argv)
             TestDelete(database);
         else if (scenario == "transactions")
             TestTransactions(database);
+        else if (scenario == "queries")
+            TestQueries(database);
         else
             throw std::runtime_error("Unknown test");
         database.Close();

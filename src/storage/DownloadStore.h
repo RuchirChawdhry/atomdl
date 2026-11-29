@@ -7,6 +7,8 @@
 
 namespace storage
 {
+enum class DownloadOrder { DateAdded, TotalBytes, DownloadedBytes };
+
 class DownloadStore final
 {
 public:
@@ -20,6 +22,8 @@ public:
     std::vector<DownloadRecord> Enumerate();
     bool Update(const DownloadRecord& record);
     bool Delete(std::int32_t id);
+    std::vector<DownloadRecord> ByStatus(DownloadStatus status);
+    std::vector<DownloadRecord> Ordered(DownloadOrder order, bool descending = false);
 
 private:
     enum Column : std::size_t { Id, Url, Filename, DestinationPath, Status, TotalBytes,

@@ -222,4 +222,48 @@ bool DownloadStore::Delete(std::int32_t id)
     transaction.Commit();
     return true;
 }
+std::vector<DownloadRecord> DownloadStore::ByStatus(DownloadStatus status)
+{
+    StorageTransaction transaction(session);
+    CheckJet(JetSetCurrentIndexA(session, table, "ByStatus"), "Select ByStatus");
+    const std::uint8_t key = static_cast<std::uint8_t>(status);
+    CheckJet(JetMakeKey(session, table, &key, sizeof(key),
+                        JET_bitNewKey | JET_bitFullColumnStartLimit), "Status lower bound");
+    const JET_ERR position = JetSeek(session, table, JET_bitSeekGE);
+    std::vector<DownloadRecord> records;
+    if (position != JET_errRecordNotFound)
+    {
+        CheckJet(position, "Seek status");
+        if (ReadValue<std::uint8_t>(Status) == key)
+        {
+            CheckJet(JetMakeKey(session, table, &key, sizeof(key),
+                                JET_bitNewKey | JET_bitFullColumnEndLimit), "Status upper bound");
+            CheckJet(JetSetIndexRange(session, table, JET_bitRangeUpperLimit | JET_bitRangeInclusive),
+                     "Set status range");
+            records = ReadAll(JET_errSuccess, JET_MoveNext);
+        }
+    }
+    CheckJet(JetSetCurrentIndexA(session, table, nullptr), "Reset primary index");
+    transaction.Commit();
+    return records;
+}
+
+std::vector<DownloadRecord> DownloadStore::Ordered(DownloadOrder order, bool descending)
+{
+    StorageTransaction transaction(session);
+    const char* index = "ByDateAdded";
+    switch (order)
+    {
+    case DownloadOrder::DateAdded: break;
+    case DownloadOrder::TotalBytes: index = "BySize"; break;
+    case DownloadOrder::DownloadedBytes: index = "ByDownloaded"; break;
+    }
+    CheckJet(JetSetCurrentIndexA(session, table, index), index);
+    std::vector<DownloadRecord> records = ReadAll(
+        JetMove(session, table, descending ? JET_MoveLast : JET_MoveFirst, 0),
+        descending ? JET_MovePrevious : JET_MoveNext);
+    CheckJet(JetSetCurrentIndexA(session, table, nullptr), "Reset primary index");
+    transaction.Commit();
+    return records;
+}
 }
