@@ -13,6 +13,11 @@ public:
         const std::wstring& url, const std::filesystem::path& destination,
         BG_JOB_PRIORITY priority = BG_JOB_PRIORITY_FOREGROUND, bool noProxy = false);
 
+    static Job Get(Manager& manager, const GUID& id);
+    static std::vector<Job> Enumerate(Manager& manager);
+    struct File { std::wstring remote; std::wstring local; BG_FILE_PROGRESS progress{}; };
+    std::vector<File> Files() const;
+    std::wstring Name() const;
     void Resume();
     void Suspend();
     void Cancel();

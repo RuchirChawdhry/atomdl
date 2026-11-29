@@ -51,4 +51,59 @@ BG_JOB_STATE Job::State() const
     Check(job->GetState(&state), "GetState");
     return state;
 }
+
+Job Job::Get(Manager& manager, const GUID& id)
+{
+    Microsoft::WRL::ComPtr<IBackgroundCopyJob> job;
+    GUID key = id;
+    Check(manager.Native()->GetJob(key, job.GetAddressOf()), "GetJob");
+    return Job(std::move(job));
+}
+std::vector<Job> Job::Enumerate(Manager& manager)
+{
+    Microsoft::WRL::ComPtr<IEnumBackgroundCopyJobs> cursor;
+    Check(manager.Native()->EnumJobs(0, cursor.GetAddressOf()), "EnumJobs");
+    std::vector<Job> jobs;
+    for (;;)
+    {
+        Microsoft::WRL::ComPtr<IBackgroundCopyJob> value;
+        ULONG fetched = 0;
+        Check(cursor->Next(1, value.GetAddressOf(), &fetched), "Next job");
+        if (!fetched) break;
+        jobs.push_back(Job(std::move(value)));
+    }
+    return jobs;
+}
+std::wstring Job::Name() const
+{
+    LPWSTR name = nullptr;
+    Check(job->GetDisplayName(&name), "GetDisplayName");
+    const std::wstring result(name);
+    CoTaskMemFree(name);
+    return result;
+}
+std::vector<Job::File> Job::Files() const
+{
+    Microsoft::WRL::ComPtr<IEnumBackgroundCopyFiles> cursor;
+    Check(job->EnumFiles(cursor.GetAddressOf()), "EnumFiles");
+    std::vector<File> files;
+    for (;;)
+    {
+        Microsoft::WRL::ComPtr<IBackgroundCopyFile> value;
+        ULONG fetched = 0;
+        Check(cursor->Next(1, value.GetAddressOf(), &fetched), "Next file");
+        if (!fetched) break;
+        LPWSTR name = nullptr;
+        File file;
+        Check(value->GetRemoteName(&name), "GetRemoteName");
+        file.remote = name;
+        CoTaskMemFree(name);
+        Check(value->GetLocalName(&name), "GetLocalName");
+        file.local = name;
+        CoTaskMemFree(name);
+        Check(value->GetProgress(&file.progress), "GetFileProgress");
+        files.push_back(std::move(file));
+    }
+    return files;
+}
 }
