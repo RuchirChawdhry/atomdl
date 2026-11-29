@@ -23,6 +23,11 @@ protected:
     afx_msg void OnContextMenu(CWnd* window, CPoint point);
     afx_msg void OnCategoryChanged(NMHDR* header, LRESULT* result);
     afx_msg void OnColumnClick(NMHDR* header, LRESULT* result);
+    afx_msg void OnToggleBar(UINT id);
+    afx_msg void OnUpdateBar(CCmdUI* command);
+    afx_msg void OnRefresh();
+    afx_msg void OnColumns();
+    afx_msg void OnUpdateBackend(CCmdUI* command);
     afx_msg void OnQuit();
     afx_msg void OnAbout();
     afx_msg void OnSize(UINT type, int width, int height);
@@ -30,6 +35,7 @@ protected:
 
 private:
     void LayoutContent();
+    CWnd* BarForCommand(UINT id);
     DownloadToolbar downloadToolbar;
     ViewToolbar viewToolbar;
     StatusBar statusBar;

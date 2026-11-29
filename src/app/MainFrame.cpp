@@ -4,6 +4,12 @@
 
 BEGIN_MESSAGE_MAP(MainFrame, CFrameWnd)
     ON_WM_SIZE()
+    ON_COMMAND_RANGE(ID_VIEW_DOWNLOAD_TOOLBAR, ID_VIEW_CATEGORIES, &MainFrame::OnToggleBar)
+    ON_UPDATE_COMMAND_UI_RANGE(ID_VIEW_DOWNLOAD_TOOLBAR, ID_VIEW_CATEGORIES, &MainFrame::OnUpdateBar)
+    ON_COMMAND(ID_VIEW_REFRESH, &MainFrame::OnRefresh)
+    ON_COMMAND(ID_VIEW_COLUMNS, &MainFrame::OnColumns)
+    ON_UPDATE_COMMAND_UI_RANGE(ID_ADD_URL, ID_DOWNLOAD_FOLDER, &MainFrame::OnUpdateBackend)
+    ON_UPDATE_COMMAND_UI(ID_TOOLS_SETTINGS, &MainFrame::OnUpdateBackend)
     ON_WM_CONTEXTMENU()
     ON_NOTIFY(TVN_SELCHANGED, IDC_CATEGORIES, &MainFrame::OnCategoryChanged)
     ON_NOTIFY(LVN_COLUMNCLICK, IDC_DOWNLOADS, &MainFrame::OnColumnClick)
@@ -154,4 +160,75 @@ BOOL MainFrame::PreTranslateMessage(MSG* message)
         return TRUE;
     }
     return CFrameWnd::PreTranslateMessage(message);
+}
+
+CWnd* MainFrame::BarForCommand(UINT id)
+{
+    switch (id)
+    {
+    case ID_VIEW_DOWNLOAD_TOOLBAR: return &downloadToolbar;
+    case ID_VIEW_VIEW_TOOLBAR: return &viewToolbar;
+    case ID_VIEW_STATUS: return &statusBar;
+    default: return &categories;
+    }
+}
+
+void MainFrame::OnToggleBar(UINT id)
+{
+    CWnd* bar = BarForCommand(id);
+    const bool show = (bar->GetStyle() & WS_VISIBLE) == 0;
+    if (id == ID_VIEW_CATEGORIES)
+    {
+        categories.ShowWindow(show ? SW_SHOW : SW_HIDE);
+        divider.ShowWindow(show ? SW_SHOW : SW_HIDE);
+        if (!show)
+            downloads.SetFocus();
+        RecalcLayout();
+    }
+    else
+        ShowControlBar(static_cast<CControlBar*>(bar), show, FALSE);
+}
+
+void MainFrame::OnUpdateBar(CCmdUI* command)
+{
+    command->Enable(TRUE);
+    command->SetCheck((BarForCommand(command->m_nID)->GetStyle() & WS_VISIBLE) != 0);
+}
+
+void MainFrame::OnRefresh()
+{
+    downloads.Refresh();
+}
+
+void MainFrame::OnColumns()
+{
+    CHeaderCtrl* header = downloads.GetHeaderCtrl();
+    const int count = header->GetItemCount();
+    CMenu popup;
+    popup.CreatePopupMenu();
+    for (int i = 1; i < count; ++i)
+    {
+        wchar_t label[64]{};
+        HDITEM item{};
+        item.mask = HDI_TEXT;
+        item.pszText = label;
+        item.cchTextMax = _countof(label);
+        header->GetItem(i, &item);
+        popup.AppendMenu(MF_STRING | (downloads.GetColumnWidth(i) ? MF_CHECKED : MF_UNCHECKED),
+                         1 + i, label);
+    }
+    CPoint point;
+    ::GetCursorPos(&point);
+    const UINT selection = static_cast<UINT>(::TrackPopupMenu(popup.GetSafeHmenu(),
+        TPM_RETURNCMD | TPM_NONOTIFY | TPM_LEFTALIGN, point.x, point.y, 0, GetSafeHwnd(), nullptr));
+    if (selection != 0)
+    {
+        const int column = static_cast<int>(selection - 1);
+        downloads.SetColumnWidth(column, downloads.GetColumnWidth(column) ? 0 : 110);
+    }
+}
+
+void MainFrame::OnUpdateBackend(CCmdUI* command)
+{
+    command->Enable(FALSE);
 }

@@ -48,12 +48,12 @@ BEGIN
     END
     POPUP "&View"
     BEGIN
-        MENUITEM "Download toolbar", ID_VIEW_DOWNLOAD_TOOLBAR, GRAYED
-        MENUITEM "View toolbar", ID_VIEW_VIEW_TOOLBAR, GRAYED
-        MENUITEM "Status bar", ID_VIEW_STATUS, GRAYED
-        MENUITEM "Category sidebar", ID_VIEW_CATEGORIES, GRAYED
-        MENUITEM "Columns", ID_VIEW_COLUMNS, GRAYED
-        MENUITEM "&Refresh", ID_VIEW_REFRESH, GRAYED
+        MENUITEM "Download toolbar", ID_VIEW_DOWNLOAD_TOOLBAR
+        MENUITEM "View toolbar", ID_VIEW_VIEW_TOOLBAR
+        MENUITEM "Status bar", ID_VIEW_STATUS
+        MENUITEM "Category sidebar", ID_VIEW_CATEGORIES
+        MENUITEM "Columns", ID_VIEW_COLUMNS
+        MENUITEM "&Refresh", ID_VIEW_REFRESH
     END
     POPUP "&Tools"
     BEGIN
