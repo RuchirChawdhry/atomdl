@@ -169,4 +169,42 @@ std::wstring StorageSlot()
 {
     return LR"(\\.\mailslot\AtomDL\Storage-)" + std::to_wstring(GetCurrentProcessId());
 }
+
+Datagram Encode(const CatalogEvent& event)
+{
+    Writer writer;
+    writer.Put(static_cast<std::uint32_t>(event.type));
+    writer.Query(event.query);
+    switch (event.type)
+    {
+    case CatalogEventType::Begin: writer.Put(event.total); writer.Put(event.active); break;
+    case CatalogEventType::Record: writer.Record(event.record); break;
+    case CatalogEventType::End: break;
+    case CatalogEventType::Error: writer.Text(event.error); break;
+    }
+    return std::move(writer.bytes);
+}
+
+CatalogEvent DecodeEvent(std::span<const std::byte> bytes)
+{
+    Reader reader(bytes);
+    CatalogEvent event;
+    event.type = static_cast<CatalogEventType>(reader.Get<std::uint32_t>());
+    event.query = reader.Query();
+    switch (event.type)
+    {
+    case CatalogEventType::Begin: event.total = reader.Get<std::uint32_t>(); event.active = reader.Get<std::uint32_t>(); break;
+    case CatalogEventType::Record: event.record = reader.Record(); break;
+    case CatalogEventType::End: break;
+    case CatalogEventType::Error: event.error = reader.Text(); break;
+    default: throw std::runtime_error("Unknown catalog event");
+    }
+    reader.Finish();
+    return event;
+}
+
+std::wstring CatalogSlot()
+{
+    return LR"(\\.\mailslot\AtomDL\Catalog-)" + std::to_wstring(GetCurrentProcessId());
+}
 }

@@ -26,5 +26,20 @@ struct StorageCommand
 
 Datagram Encode(const StorageCommand& command);
 StorageCommand DecodeCommand(std::span<const std::byte> bytes);
+enum class CatalogEventType : std::uint32_t { Begin = 1, Record, End, Error };
+
+struct CatalogEvent
+{
+    CatalogEventType type = CatalogEventType::Begin;
+    CatalogQuery query;
+    storage::DownloadRecord record;
+    std::uint32_t total = 0;
+    std::uint32_t active = 0;
+    std::wstring error;
+};
+
+Datagram Encode(const CatalogEvent& event);
+CatalogEvent DecodeEvent(std::span<const std::byte> bytes);
 std::wstring StorageSlot();
+std::wstring CatalogSlot();
 }

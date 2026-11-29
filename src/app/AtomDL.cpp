@@ -82,8 +82,9 @@ public:
         {
             try
             {
+                catalog.Open(ipc::CatalogSlot().c_str());
                 worker = std::make_unique<storage::StorageWorker>(
-                    DatabasePaths::Create(DatabasePaths::ApplicationRoot()));
+                    DatabasePaths::Create(DatabasePaths::ApplicationRoot()), ipc::CatalogSlot());
             }
             catch (const std::exception& error)
             {
@@ -132,7 +133,8 @@ public:
         std::size_t received = 0;
         BOOL idle = TRUE;
         LONG idleCount = 0;
-        HANDLE event = mailbox.Event();
+        HANDLE events[] = {mailbox.Event(), catalog.Event()};
+        const DWORD eventCount = worker ? 2 : 1;
 
         for (;;)
         {
@@ -144,7 +146,7 @@ public:
             }
 
             const DWORD ready = MsgWaitForMultipleObjectsEx(
-                1, &event, INFINITE, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+                eventCount, events, INFINITE, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
 
             if (ready == WAIT_OBJECT_0 && m_pMainWnd != nullptr)
             {
@@ -176,7 +178,22 @@ public:
                     }
                 }
             }
-            else if (ready != WAIT_OBJECT_0 && ready != WAIT_OBJECT_0 + 1)
+            else if (worker && ready == WAIT_OBJECT_0 + 1 && m_pMainWnd != nullptr)
+            {
+                try
+                {
+                    const ipc::CatalogEvent event = ipc::DecodeEvent(catalog.Take());
+                    static_cast<MainFrame*>(m_pMainWnd)->ApplyCatalogEvent(event);
+                    catalog.Arm();
+                }
+                catch (const std::exception& error)
+                {
+                    OutputDebugStringA(error.what());
+                    exitCode = 1;
+                    m_pMainWnd->DestroyWindow();
+                }
+            }
+            else if (ready != WAIT_OBJECT_0 && ready != WAIT_OBJECT_0 + eventCount)
             {
                 exitCode = 1;
                 if (m_pMainWnd != nullptr)
@@ -224,6 +241,7 @@ private:
     bool loopTest = false;
     std::wstring slotName;
     UiMailbox mailbox;
+    ipc::DatagramMailbox catalog;
     std::unique_ptr<storage::StorageWorker> worker;
 };
 

@@ -3,10 +3,34 @@
 #include "DownloadStore.h"
 #include <stdexcept>
 #include <utility>
+#include <algorithm>
 
 namespace storage
 {
-StorageWorker::StorageWorker(DatabasePaths paths)
+namespace
+{
+void Publish(DownloadStore& store, const std::wstring& output, const ipc::CatalogQuery& query)
+{
+    const std::vector<DownloadRecord> all = store.Enumerate();
+    const std::vector<DownloadRecord> records = query.status
+        ? store.ByStatus(static_cast<DownloadStatus>(query.status)) : all;
+    ipc::CatalogEvent event;
+    event.query = query;
+    event.total = static_cast<std::uint32_t>(all.size());
+    event.active = static_cast<std::uint32_t>(std::count_if(all.begin(), all.end(),
+        [](const DownloadRecord& record) { return record.status == DownloadStatus::Downloading; }));
+    ipc::Send(output.c_str(), ipc::Encode(event));
+    event.type = ipc::CatalogEventType::Record;
+    for (const DownloadRecord& record : records)
+    {
+        event.record = record;
+        ipc::Send(output.c_str(), ipc::Encode(event));
+    }
+    event.type = ipc::CatalogEventType::End;
+    ipc::Send(output.c_str(), ipc::Encode(event));
+}
+}
+StorageWorker::StorageWorker(DatabasePaths paths, std::wstring output) : output(std::move(output))
 {
     stop = CreateEventW(nullptr, TRUE, FALSE, nullptr);
     if (!stop)
@@ -62,6 +86,7 @@ void StorageWorker::Run(const DatabasePaths& paths, std::promise<void> ready)
             mailbox.Open(slot.c_str());
             ready.set_value();
             initialized = true;
+            ipc::CatalogQuery query;
             HANDLE handles[] = {stop, mailbox.Event()};
             for (;;)
             {
@@ -73,18 +98,29 @@ void StorageWorker::Run(const DatabasePaths& paths, std::promise<void> ready)
                 const ipc::StorageCommand command = ipc::DecodeCommand(mailbox.Take());
                 if (command.operation == ipc::StorageOp::Shutdown)
                     break;
-                switch (command.operation)
+                try
                 {
-                case ipc::StorageOp::Insert: store.Insert(command.record); break;
-                case ipc::StorageOp::Update: store.Update(command.record); break;
-                case ipc::StorageOp::Delete: store.Delete(command.id); break;
-                case ipc::StorageOp::Query:
-                    if (command.query.status)
-                        store.ByStatus(static_cast<DownloadStatus>(command.query.status));
-                    else
-                        store.Enumerate();
-                    break;
-                default: break;
+                    switch (command.operation)
+                    {
+                    case ipc::StorageOp::Insert: store.Insert(command.record); break;
+                    case ipc::StorageOp::Update: store.Update(command.record); break;
+                    case ipc::StorageOp::Delete: store.Delete(command.id); break;
+                    case ipc::StorageOp::Query: query = command.query; break;
+                    default: break;
+                    }
+                    if (!output.empty())
+                        Publish(store, output, query);
+                }
+                catch (const std::exception& error)
+                {
+                    if (output.empty())
+                        throw;
+                    const std::string detail(error.what());
+                    ipc::CatalogEvent event;
+                    event.type = ipc::CatalogEventType::Error;
+                    event.query = query;
+                    event.error.assign(detail.begin(), detail.end());
+                    ipc::Send(output.c_str(), ipc::Encode(event));
                 }
                 mailbox.Arm();
             }

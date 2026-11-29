@@ -291,3 +291,9 @@ void MainFrame::ApplySystemAppearance()
     ::SetWindowTheme(categories.GetSafeHwnd(), L"Explorer", nullptr);
     categories.SetItemHeight(MulDiv(22, static_cast<int>(GetDpiForWindow(GetSafeHwnd())), 96));
 }
+
+void MainFrame::ApplyCatalogEvent(const ipc::CatalogEvent& event)
+{
+    if (event.type == ipc::CatalogEventType::Error)
+        statusBar.SetPaneText(0, event.error.c_str());
+}

@@ -8,6 +8,7 @@
 #include "../ui/StatusBar.h"
 #include "../ui/CategoryTree.h"
 #include "../ui/PaneDivider.h"
+#include "../ipc/StorageProtocol.h"
 
 class MainFrame final : public CFrameWnd
 {
@@ -19,6 +20,7 @@ public:
     void ApplyProgress(std::uint32_t progress);
     bool HasProgress(std::uint32_t progress) const;
     bool TestInterface();
+    void ApplyCatalogEvent(const ipc::CatalogEvent& event);
 
 protected:
     afx_msg void OnContextMenu(CWnd* window, CPoint point);
