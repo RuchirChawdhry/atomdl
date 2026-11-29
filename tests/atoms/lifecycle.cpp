@@ -17,6 +17,11 @@ int wmain(int argc, wchar_t** argv)
             atoms::Atom atom(scope, name.c_str());
             id = atom.Id();
             Require(id >= 0xc000, "String atom range");
+            {
+                atoms::Atom duplicate(scope, name.c_str());
+                Require(duplicate.Id() == id, "Deduplication");
+            }
+            Require(atoms::Find(scope, name.c_str()) == id, "Reference remains");
             Require(atoms::Name(scope, id) == name, "Unicode name");
             Require(atoms::Find(scope, name.c_str()) == id, "Lookup");
             std::wstring alternate = name;
@@ -24,6 +29,8 @@ int wmain(int argc, wchar_t** argv)
             Require(atoms::Find(scope, alternate.c_str()) == id, "Case-insensitive lookup");
         }
         Require(!atoms::Find(scope, name.c_str()), "Deleted");
+        atoms::Atom next(scope, (name + L".next").c_str());
+        std::cout << "identifier_reused=" << (next.Id() == id) << " next=" << next.Id() << '\n';
         std::cout << "lifecycle=passed atom=" << id << " unicode=passed case_insensitive=passed\n";
         return 0;
     }
