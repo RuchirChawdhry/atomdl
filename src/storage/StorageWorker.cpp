@@ -4,6 +4,7 @@
 #include <stdexcept>
 #include <utility>
 #include <algorithm>
+#include <unordered_set>
 
 namespace storage
 {
@@ -12,8 +13,28 @@ namespace
 void Publish(DownloadStore& store, const std::wstring& output, const ipc::CatalogQuery& query)
 {
     const std::vector<DownloadRecord> all = store.Enumerate();
-    const std::vector<DownloadRecord> records = query.status
+    std::vector<DownloadRecord> records = query.status
         ? store.ByStatus(static_cast<DownloadStatus>(query.status)) : all;
+    if (query.order != ipc::CatalogOrder::Primary)
+    {
+        DownloadOrder order = DownloadOrder::DateAdded;
+        switch (query.order)
+        {
+        case ipc::CatalogOrder::TotalBytes: order = DownloadOrder::TotalBytes; break;
+        case ipc::CatalogOrder::DownloadedBytes: order = DownloadOrder::DownloadedBytes; break;
+        default: break;
+        }
+        std::vector<DownloadRecord> ordered = store.Ordered(order, query.descending);
+        if (query.status)
+        {
+            std::unordered_set<std::int32_t> matching;
+            for (const DownloadRecord& record : records)
+                matching.insert(record.id);
+            std::erase_if(ordered, [&matching](const DownloadRecord& record)
+                { return !matching.contains(record.id); });
+        }
+        records = std::move(ordered);
+    }
     ipc::CatalogEvent event;
     event.query = query;
     event.total = static_cast<std::uint32_t>(all.size());

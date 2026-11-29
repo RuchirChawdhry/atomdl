@@ -121,7 +121,27 @@ void MainFrame::ResizeSidebar(int width)
 void MainFrame::OnColumnClick(NMHDR* header, LRESULT* result)
 {
     const NMLISTVIEW* change = reinterpret_cast<NMLISTVIEW*>(header);
-    downloads.SortBy(change->iSubItem);
+    const int column = change->iSubItem;
+    ipc::CatalogOrder order = ipc::CatalogOrder::Primary;
+    if (!storageSlot.empty())
+    {
+        switch (column)
+        {
+        case 1: order = ipc::CatalogOrder::TotalBytes; break;
+        case 2: order = ipc::CatalogOrder::DownloadedBytes; break;
+        case 7: order = ipc::CatalogOrder::DateAdded; break;
+        default: break;
+        }
+    }
+    const bool native = order != ipc::CatalogOrder::Primary;
+    downloads.SortBy(column, native);
+    if (!storageSlot.empty())
+    {
+        catalogQuery.order = order;
+        catalogQuery.descending = native && !downloads.Ascending();
+        receivingCatalog = false;
+        RequestCatalog();
+    }
     *result = 0;
 }
 

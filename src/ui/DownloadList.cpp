@@ -66,8 +66,9 @@ void DownloadList::SetCatalog(std::vector<DownloadRecord> values)
     SetRecords(std::move(values));
 }
 
-void DownloadList::SortBy(int column)
+void DownloadList::SortBy(int column, bool native)
 {
+    nativeOrder = native;
     if (sortColumn == column)
         ascending = !ascending;
     else
@@ -93,7 +94,7 @@ void DownloadList::Refresh()
 {
     std::vector<std::size_t> order(records.size());
     std::iota(order.begin(), order.end(), std::size_t{0});
-    if (sortColumn >= 0)
+    if (sortColumn >= 0 && !nativeOrder)
         std::stable_sort(order.begin(), order.end(), [this](std::size_t a, std::size_t b)
         {
             const DownloadRecord& left = records[a];

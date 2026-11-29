@@ -59,7 +59,34 @@ int main()
         if (removed.type != ipc::CatalogEventType::Begin || removed.total != 0 ||
             Next(mailbox).type != ipc::CatalogEventType::End)
             return 1;
-        std::cout << "catalog_empty_insert_delete=passed unicode=passed indexed_category=passed\n";
+        command.operation = ipc::StorageOp::Insert;
+        command.record.id = 0;
+        command.record.totalBytes = 100;
+        command.record.dateAdded = 30;
+        ipc::Send(worker.Slot().c_str(), ipc::Encode(command));
+        if (Next(mailbox).total != 1 || Next(mailbox).record.totalBytes != 100 ||
+            Next(mailbox).type != ipc::CatalogEventType::End)
+            return 1;
+        command.record.totalBytes = 9000000000LL;
+        command.record.dateAdded = 10;
+        ipc::Send(worker.Slot().c_str(), ipc::Encode(command));
+        if (Next(mailbox).total != 2 || Next(mailbox).type != ipc::CatalogEventType::Record ||
+            Next(mailbox).type != ipc::CatalogEventType::Record || Next(mailbox).type != ipc::CatalogEventType::End)
+            return 1;
+        command.operation = ipc::StorageOp::Query;
+        command.query.order = ipc::CatalogOrder::TotalBytes;
+        command.query.descending = true;
+        ipc::Send(worker.Slot().c_str(), ipc::Encode(command));
+        if (Next(mailbox).query != command.query || Next(mailbox).record.totalBytes != 9000000000LL ||
+            Next(mailbox).record.totalBytes != 100 || Next(mailbox).type != ipc::CatalogEventType::End)
+            return 1;
+        command.query.order = ipc::CatalogOrder::DateAdded;
+        command.query.descending = false;
+        ipc::Send(worker.Slot().c_str(), ipc::Encode(command));
+        if (Next(mailbox).query != command.query || Next(mailbox).record.dateAdded != 10 ||
+            Next(mailbox).record.dateAdded != 30 || Next(mailbox).type != ipc::CatalogEventType::End)
+            return 1;
+        std::cout << "catalog_empty_insert_delete=passed unicode=passed indexed_category=passed indexed_sort=passed\n";
         return 0;
     }
     catch (const std::exception& error)
