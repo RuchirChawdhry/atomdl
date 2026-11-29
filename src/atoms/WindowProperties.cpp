@@ -32,4 +32,41 @@ void WindowProperties::Clear()
     entries.clear();
     roles.clear();
 }
+
+std::optional<ULONG_PTR> Read(HWND window, const wchar_t* name)
+{
+    const ATOM key = GlobalFindAtomW(name);
+    if (!key) return std::nullopt;
+    const ULONG_PTR value = reinterpret_cast<ULONG_PTR>(GetPropW(window, MAKEINTATOM(key)));
+    if (!value) return std::nullopt;
+    return value - 1;
+}
+namespace
+{
+BOOL CALLBACK Collect(HWND window, LPARAM parameter)
+{
+    auto& components = *reinterpret_cast<std::vector<Component>*>(parameter);
+    const auto value = Read(window, ComponentKey);
+    if (!value || *value < 0xc000 || *value > 0xffff) return TRUE;
+    const ATOM role = static_cast<ATOM>(*value);
+    const std::wstring name = Name(Scope::Global, role);
+    if (!name.starts_with(L"AtomDL.")) return TRUE;
+    DWORD process = 0;
+    GetWindowThreadProcessId(window, &process);
+    components.push_back({window, process, role, name});
+    return TRUE;
+}
+BOOL CALLBACK CollectTop(HWND window, LPARAM parameter)
+{
+    Collect(window, parameter);
+    EnumChildWindows(window, Collect, parameter);
+    return TRUE;
+}
+}
+std::vector<Component> Discover()
+{
+    std::vector<Component> components;
+    EnumWindows(CollectTop, reinterpret_cast<LPARAM>(&components));
+    return components;
+}
 }

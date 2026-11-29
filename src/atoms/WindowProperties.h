@@ -8,6 +8,16 @@
 namespace atoms
 {
 inline constexpr wchar_t ComponentKey[] = L"AtomDL.Component";
+std::optional<ULONG_PTR> Read(HWND window, const wchar_t* name);
+struct Component
+{
+    HWND window;
+    DWORD process;
+    ATOM roleId;
+    std::wstring role;
+};
+std::vector<Component> Discover();
+
 class WindowProperties final
 {
 public:
