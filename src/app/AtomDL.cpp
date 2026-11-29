@@ -79,11 +79,24 @@ public:
         }
 
         catalogTest = command == L"--catalog-test";
-        if (command.IsEmpty() || catalogTest)
+        const CString pathOption(L"--catalog-path ");
+        const bool alternateCatalog = command.Left(pathOption.GetLength()) == pathOption;
+        if (command.IsEmpty() || catalogTest || alternateCatalog)
         {
             try
             {
-                std::filesystem::path root = DatabasePaths::ApplicationRoot();
+                std::filesystem::path root;
+                if (alternateCatalog)
+                {
+                    CString path = command.Mid(pathOption.GetLength());
+                    path.Trim();
+                    path.Trim(L"\"");
+                    if (path.IsEmpty())
+                        throw std::runtime_error("Missing catalog path");
+                    root = std::filesystem::path(path.GetString());
+                }
+                else
+                    root = DatabasePaths::ApplicationRoot();
                 if (catalogTest)
                 {
                     root = std::filesystem::temp_directory_path() /
@@ -117,7 +130,7 @@ public:
             catch (const std::exception& error)
             {
                 const CStringA detail(error.what());
-                if (!catalogTest)
+                if (!catalogTest && !alternateCatalog)
                     AfxMessageBox(CString(detail), MB_OK | MB_ICONERROR);
                 else
                     OutputDebugStringA(error.what());
