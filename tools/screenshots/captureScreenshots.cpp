@@ -39,13 +39,19 @@ BOOL CALLBACK FindWindowForProcess(HWND window, LPARAM parameter)
     return FALSE;
 }
 
+HWND FindProgress(HWND window)
+{
+    HWND status = FindWindowExW(window, nullptr, STATUSCLASSNAMEW, nullptr);
+    return GetDlgItem(status, IDC_PROGRESS);
+}
+
 HWND WaitForWindow(DWORD processId)
 {
     WindowSearch search{processId};
     for (int attempt = 0; attempt < 100; ++attempt)
     {
         EnumWindows(FindWindowForProcess, reinterpret_cast<LPARAM>(&search));
-        if (search.window != nullptr && GetDlgItem(search.window, 101) != nullptr)
+        if (search.window != nullptr && FindProgress(search.window) != nullptr)
             return search.window;
         Sleep(50);
     }
@@ -176,7 +182,7 @@ void CaptureScenario(HWND window, HANDLE sender, int scenario,
 {
     HWND table = GetDlgItem(window, IDC_DOWNLOADS);
     HWND tree = GetDlgItem(window, IDC_CATEGORIES);
-    HWND progress = GetDlgItem(window, IDC_PROGRESS);
+    HWND progress = FindProgress(window);
     const wchar_t* names[] = {
         L"01-initial.png", L"02-progress-63.png", L"03-complete.png",
         L"04-main.png", L"05-file-menu.png", L"06-download-menu.png",

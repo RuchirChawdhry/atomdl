@@ -46,5 +46,4 @@ private:
     PaneDivider divider;
     int sidebarWidth = 180;
     DownloadList downloads;
-    CProgressCtrl progressBar;
 };

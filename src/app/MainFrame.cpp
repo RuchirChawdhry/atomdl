@@ -38,10 +38,7 @@ bool MainFrame::CreateControls(bool demonstration)
     if (!downloads.CreateTable(this))
         return false;
 
-    if (!progressBar.Create(WS_CHILD | WS_VISIBLE,
-                            CRect(0, 0, 0, 0), this, 101))
-        return false;
-    progressBar.SetRange32(0, 100);
+    statusBar.ShowProgress(demonstration);
     ApplySystemAppearance();
 
     if (demonstration)
@@ -54,14 +51,14 @@ bool MainFrame::CreateControls(bool demonstration)
 void MainFrame::ApplyProgress(std::uint32_t progress)
 {
     downloads.ApplyProgress(progress);
-    progressBar.SetPos(static_cast<int>(progress));
+    statusBar.SetProgress(static_cast<int>(progress));
     statusBar.SetCounts(downloads.RecordCount(), downloads.ActiveCount());
 }
 
 bool MainFrame::HasProgress(std::uint32_t progress) const
 {
     return downloads.HasProgress(progress) &&
-           progressBar.GetPos() == static_cast<int>(progress);
+           statusBar.GetProgress() == static_cast<int>(progress);
 }
 
 void MainFrame::OnSize(UINT type, int width, int height)
@@ -88,14 +85,13 @@ void MainFrame::LayoutContent()
     const int sidebar = showSidebar ? (std::min)(sidebarWidth, (std::max)(0, width - 160)) : 0;
     const int gap = showSidebar ? 5 : 0;
     if (divider.GetSafeHwnd() != nullptr)
-        divider.MoveWindow(area.left + sidebar, area.top, gap, (std::max)(0, height - 30));
+        divider.MoveWindow(area.left + sidebar, area.top, gap, (std::max)(0, height));
     if (categories.GetSafeHwnd() != nullptr)
-        categories.MoveWindow(area.left, area.top, sidebar, (std::max)(0, height - 30));
+        categories.MoveWindow(area.left, area.top, sidebar, (std::max)(0, height));
     if (downloads.GetSafeHwnd() != nullptr)
-        downloads.MoveWindow(area.left + sidebar + gap, area.top, (std::max)(0, width - sidebar - gap), (std::max)(0, height - 30));
-    if (progressBar.GetSafeHwnd() != nullptr)
-        progressBar.MoveWindow(area.left + 8, area.top + (std::max)(0, height - 22),
-                               (std::max)(0, width - 16), 16);
+        downloads.MoveWindow(area.left + sidebar + gap, area.top, (std::max)(0, width - sidebar - gap), (std::max)(0, height));
+    if (statusBar.GetSafeHwnd() != nullptr)
+        statusBar.LayoutProgress();
 }
 
 void MainFrame::OnQuit()
