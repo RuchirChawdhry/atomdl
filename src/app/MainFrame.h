@@ -3,11 +3,13 @@
 #include <afxcmn.h>
 #include <cstdint>
 #include "../ui/DownloadList.h"
+#include "../ui/DownloadToolbar.h"
 
 class MainFrame final : public CFrameWnd
 {
 public:
     bool CreateControls();
+    void RecalcLayout(BOOL notify = TRUE) override;
     void ApplyProgress(std::uint32_t progress);
     bool HasProgress(std::uint32_t progress) const;
 
@@ -18,6 +20,8 @@ protected:
     DECLARE_MESSAGE_MAP()
 
 private:
+    void LayoutContent();
+    DownloadToolbar downloadToolbar;
     DownloadList downloads;
     CProgressCtrl progressBar;
 };

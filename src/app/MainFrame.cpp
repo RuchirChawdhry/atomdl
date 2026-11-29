@@ -13,6 +13,8 @@ bool MainFrame::CreateControls()
     HMENU menu = ::LoadMenuW(AfxGetResourceHandle(), MAKEINTRESOURCEW(IDR_MAINMENU));
     if (menu == nullptr || !::SetMenu(GetSafeHwnd(), menu))
         return false;
+    if (!downloadToolbar.CreateBar(this))
+        return false;
     if (!downloads.CreateTable(this))
         return false;
 
@@ -21,9 +23,7 @@ bool MainFrame::CreateControls()
         return false;
     progressBar.SetRange32(0, 100);
 
-    CRect client;
-    GetClientRect(&client);
-    OnSize(SIZE_RESTORED, client.Width(), client.Height());
+    RecalcLayout();
     return true;
 }
 
@@ -42,10 +42,26 @@ bool MainFrame::HasProgress(std::uint32_t progress) const
 void MainFrame::OnSize(UINT type, int width, int height)
 {
     CFrameWnd::OnSize(type, width, height);
+    LayoutContent();
+}
+
+void MainFrame::RecalcLayout(BOOL notify)
+{
+    CFrameWnd::RecalcLayout(notify);
+    LayoutContent();
+}
+
+void MainFrame::LayoutContent()
+{
+    CRect area;
+    RepositionBars(AFX_IDW_CONTROLBAR_FIRST, AFX_IDW_CONTROLBAR_LAST, 0,
+                   reposQuery, &area);
+    const int width = area.Width();
+    const int height = area.Height();
     if (downloads.GetSafeHwnd() != nullptr)
-        downloads.MoveWindow(0, 0, width, (std::max)(0, height - 30));
+        downloads.MoveWindow(area.left, area.top, width, (std::max)(0, height - 30));
     if (progressBar.GetSafeHwnd() != nullptr)
-        progressBar.MoveWindow(8, (std::max)(0, height - 22),
+        progressBar.MoveWindow(area.left + 8, area.top + (std::max)(0, height - 22),
                                (std::max)(0, width - 16), 16);
 }
 
