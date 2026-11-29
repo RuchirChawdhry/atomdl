@@ -39,3 +39,13 @@ Create a real MFC list view and progress bar. Send the value 63 to a local mails
 Acceptance: list displays 63% and the standard progress control reports 63. No custom drawing, application-defined Windows messages or acknowledgements. This test waits explicitly; continuous GUI event-loop integration belongs to M006.
 
 Results: Pending Windows CI.
+
+## M006: MFC event-loop integration
+
+The application opens a process-specific mailbox at `\\.\mailslot\AtomDL\UI-<PID>`. Its main thread waits for the mailslot overlapped I/O event or normal GUI input with MsgWaitForMultipleObjectsEx and INFINITE timeout. MFC idle processing and PumpMessage remain active. Each received 32-bit value updates the standard controls. The next read is armed immediately.
+
+The integration test starts a separate sender thread after entering the event loop. It posts a normal WM_NULL solely as a synthetic GUI-input test and sends 17, 42 and 63 through the mailslot. Verify every received value against both native controls. Exit after all three values and GUI input have been processed. No application-defined window message, polling timer, acknowledgement or fallback transport.
+
+Acceptance: All three progress updates arrive in order, the control state matches each update, normal GUI input is pumped and the frame closes cleanly.
+
+Results: Pending Windows CI.

@@ -1,6 +1,9 @@
 #include "MainFrame.h"
 #include "../ipc/UiMailbox.h"
 #include <string>
+#include <thread>
+#include <chrono>
+#include <array>
 
 namespace
 {
@@ -67,9 +70,116 @@ public:
             return FALSE;
         }
 
+        loopTest = command == L"--mailslot-loop-test";
+        slotName = LR"(\\.\mailslot\AtomDL\UI-)" +
+            std::to_wstring(GetCurrentProcessId());
+        if (!mailbox.Open(slotName.c_str()))
+        {
+            exitCode = 1;
+            frame->DestroyWindow();
+            return FALSE;
+        }
+
         frame->ShowWindow(m_nCmdShow);
         frame->UpdateWindow();
         return TRUE;
+    }
+
+    int Run() override
+    {
+        constexpr std::array<std::uint32_t, 3> expected{17, 42, 63};
+        std::jthread writer;
+        if (loopTest)
+        {
+            const HWND window = m_pMainWnd->GetSafeHwnd();
+            writer = std::jthread([this, window, expected]()
+            {
+                // Test-only delay: let the UI enter its blocking wait.
+                std::this_thread::sleep_for(std::chrono::milliseconds(50));
+                PostMessageW(window, WM_NULL, 0, 0);
+                for (const std::uint32_t value : expected)
+                    if (!SendProgress(slotName.c_str(), value))
+                        return;
+            });
+        }
+
+        bool guiInputSeen = false;
+        std::size_t received = 0;
+        BOOL idle = TRUE;
+        LONG idleCount = 0;
+        HANDLE event = mailbox.Event();
+
+        for (;;)
+        {
+            MSG message{};
+            while (idle && !PeekMessageW(&message, nullptr, 0, 0, PM_NOREMOVE))
+            {
+                if (!OnIdle(idleCount++))
+                    idle = FALSE;
+            }
+
+            const DWORD ready = MsgWaitForMultipleObjectsEx(
+                1, &event, INFINITE, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+
+            if (ready == WAIT_OBJECT_0 && m_pMainWnd != nullptr)
+            {
+                std::uint32_t value = 0;
+                MainFrame* frame = static_cast<MainFrame*>(m_pMainWnd);
+                if (!mailbox.Take(value))
+                {
+                    exitCode = 1;
+                    frame->DestroyWindow();
+                }
+                else
+                {
+                    frame->ApplyProgress(value);
+                    if (loopTest)
+                    {
+                        if (received >= expected.size() ||
+                            value != expected[received] || !frame->HasProgress(value))
+                        {
+                            exitCode = 1;
+                            frame->DestroyWindow();
+                        }
+                        else
+                            ++received;
+                    }
+                    if (m_pMainWnd != nullptr && !mailbox.Arm())
+                    {
+                        exitCode = 1;
+                        frame->DestroyWindow();
+                    }
+                }
+            }
+            else if (ready != WAIT_OBJECT_0 && ready != WAIT_OBJECT_0 + 1)
+            {
+                exitCode = 1;
+                if (m_pMainWnd != nullptr)
+                    m_pMainWnd->DestroyWindow();
+                return ExitInstance();
+            }
+
+            // Pump one native GUI message even when mailslot data is ready.
+            if (PeekMessageW(&message, nullptr, 0, 0, PM_NOREMOVE))
+            {
+                if (!PumpMessage())
+                    return ExitInstance();
+
+                if (loopTest && message.message == WM_NULL &&
+                    m_pMainWnd != nullptr && message.hwnd == m_pMainWnd->GetSafeHwnd())
+                    guiInputSeen = true;
+
+                if (IsIdleMessage(&message))
+                {
+                    idle = TRUE;
+                    idleCount = 0;
+                }
+            }
+
+            if (loopTest && received == expected.size() && guiInputSeen &&
+                m_pMainWnd != nullptr)
+                m_pMainWnd->DestroyWindow();
+        }
     }
 
     int ExitInstance() override
@@ -80,6 +190,9 @@ public:
 
 private:
     int exitCode = 0;
+    bool loopTest = false;
+    std::wstring slotName;
+    UiMailbox mailbox;
 };
 
 AtomDLApp app;
