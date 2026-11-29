@@ -25,3 +25,42 @@ BEGIN
         VALUE "Translation", 0x0409, 1200
     END
 END
+
+IDR_MAINMENU MENU
+BEGIN
+    POPUP "&File"
+    BEGIN
+        MENUITEM "&Add URL...", ID_ADD_URL, GRAYED
+        MENUITEM "Add from &clipboard", ID_ADD_CLIPBOARD, GRAYED
+        MENUITEM SEPARATOR
+        MENUITEM "E&xit", ID_FILE_QUIT
+    END
+    POPUP "&Downloads"
+    BEGIN
+        MENUITEM "&Start", ID_DOWNLOAD_START, GRAYED
+        MENUITEM "&Pause", ID_DOWNLOAD_PAUSE, GRAYED
+        MENUITEM "S&top", ID_DOWNLOAD_STOP, GRAYED
+        MENUITEM "&Retry", ID_DOWNLOAD_RETRY, GRAYED
+        MENUITEM SEPARATOR
+        MENUITEM "&Remove", ID_DOWNLOAD_REMOVE, GRAYED
+        MENUITEM "&Open file", ID_DOWNLOAD_OPEN, GRAYED
+        MENUITEM "Open containing &folder", ID_DOWNLOAD_FOLDER, GRAYED
+    END
+    POPUP "&View"
+    BEGIN
+        MENUITEM "Download toolbar", ID_VIEW_DOWNLOAD_TOOLBAR, GRAYED
+        MENUITEM "View toolbar", ID_VIEW_VIEW_TOOLBAR, GRAYED
+        MENUITEM "Status bar", ID_VIEW_STATUS, GRAYED
+        MENUITEM "Category sidebar", ID_VIEW_CATEGORIES, GRAYED
+        MENUITEM "Columns", ID_VIEW_COLUMNS, GRAYED
+        MENUITEM "&Refresh", ID_VIEW_REFRESH, GRAYED
+    END
+    POPUP "&Tools"
+    BEGIN
+        MENUITEM "&Settings...", ID_TOOLS_SETTINGS, GRAYED
+    END
+    POPUP "&Help"
+    BEGIN
+        MENUITEM "&About AtomDL", ID_HELP_ABOUT
+    END
+END

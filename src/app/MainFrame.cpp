@@ -1,12 +1,18 @@
 #include "MainFrame.h"
+#include "../../resources/resource.h"
 #include <algorithm>
 
 BEGIN_MESSAGE_MAP(MainFrame, CFrameWnd)
     ON_WM_SIZE()
+    ON_COMMAND(ID_FILE_QUIT, &MainFrame::OnQuit)
+    ON_COMMAND(ID_HELP_ABOUT, &MainFrame::OnAbout)
 END_MESSAGE_MAP()
 
 bool MainFrame::CreateControls()
 {
+    HMENU menu = ::LoadMenuW(AfxGetResourceHandle(), MAKEINTRESOURCEW(IDR_MAINMENU));
+    if (menu == nullptr || !::SetMenu(GetSafeHwnd(), menu))
+        return false;
     if (!downloads.CreateTable(this))
         return false;
 
@@ -41,4 +47,14 @@ void MainFrame::OnSize(UINT type, int width, int height)
     if (progressBar.GetSafeHwnd() != nullptr)
         progressBar.MoveWindow(8, (std::max)(0, height - 22),
                                (std::max)(0, width - 16), 16);
+}
+
+void MainFrame::OnQuit()
+{
+    SendMessage(WM_CLOSE);
+}
+
+void MainFrame::OnAbout()
+{
+    AfxMessageBox(L"AtomDL 0.2\nExperimental Windows-native download manager.");
 }
