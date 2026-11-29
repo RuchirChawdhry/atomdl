@@ -57,5 +57,13 @@ inline Profile Configuration(const std::string& name)
                               PARAM(DatabasePageSize, std::stoul(name.substr(5)) * 1024)};
         return profile;
     }
+    if (name == "circular-off" || name == "circular-on")
+    {
+        profile.parameters = {PARAM(EnableAdvanced, 1), PARAM(CircularLog, name == "circular-on")};
+        profile.updates = 1000000;
+        profile.batch = 1000;
+        profile.recovery = true;
+        return profile;
+    }
     throw std::runtime_error("Unknown configuration: " + name);
 }

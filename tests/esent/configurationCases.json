@@ -133,5 +133,17 @@
       "records": 10000,
       "repeats": 2
     }
+  ],
+  "E027": [
+    {
+      "profile": "circular-off",
+      "records": 10000,
+      "repeats": 1
+    },
+    {
+      "profile": "circular-on",
+      "records": 10000,
+      "repeats": 1
+    }
   ]
 }
