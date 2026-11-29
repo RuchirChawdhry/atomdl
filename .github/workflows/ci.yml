@@ -36,3 +36,27 @@ jobs:
           name: AtomDL-screenshots
           path: screenshots/*.png
           if-no-files-found: error
+
+  release-v02:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'release: prepare AtomDL v0.2.0')
+    runs-on: windows-2022
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: AtomDL-windows-x64
+          path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: AtomDL-screenshots
+          path: screenshots
+      - name: Publish verified release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          Compress-Archive -Path screenshots/*.png -DestinationPath AtomDL-screenshots.zip
+          gh release create v0.2.0 dist/AtomDL.exe AtomDL-screenshots.zip --repo "$env:GITHUB_REPOSITORY" --target "$env:GITHUB_SHA" --title "AtomDL v0.2.0 - Native application interface" --notes "Native MFC menus, toolbars, status bar, resizable category sidebar, tabular view, sorting, filtering, keyboard commands, mailslot-driven demo updates and screenshot CI. This experimental release does not download files. Run AtomDL.exe --demo for sample records. Published only after the Windows build, tests and screenshot capture pass."
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

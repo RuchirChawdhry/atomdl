@@ -15,7 +15,7 @@ ctest --preset release
 
 ## Status
 
-Development toward v0.2.0. The native interface includes menus, two toolbars, a status bar, a resizable category sidebar and a report-mode list. It does not yet download files. Backend commands are disabled. Run `AtomDL.exe --demo` to see sample records.
+Version 0.2.0. The native interface includes menus, two toolbars, a status bar, a resizable category sidebar and a report-mode list. It does not yet download files. Backend commands are disabled. Run `AtomDL.exe --demo` to see sample records.
 
 Local mailslots will be the sole application messaging transport. Use standard Windows controls and measure actual behavior before adding complexity.
 
