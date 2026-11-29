@@ -48,4 +48,4 @@ The integration test starts a separate sender thread after entering the event lo
 
 Acceptance: All three progress updates arrive in order, the control state matches each update, normal GUI input is pumped and the frame closes cleanly.
 
-Results: Pending Windows CI.
+Results: [CI run 46269999874](https://github.com/RuchirChawdhry/atomdl/actions/runs/46269999874), Windows Server 2022. The event-loop test passed in 0.13 s (includes a deliberate 50 ms sender delay). All three native control updates and synthetic GUI input were verified, and the frame closed successfully. All six tests passed. The burst test again delivered 10,000 of 10,000 in order, with 674,177 messages/s in this run. Throughput varied between 674,177 and 1,193,920 messages/s across the inspected runs; these are observations, not a guaranteed performance limit.
