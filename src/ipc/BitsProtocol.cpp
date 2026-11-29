@@ -63,6 +63,12 @@ Datagram Encode(const BitsEvent& event)
     Put(bytes, event.error);
     Put(bytes, event.context);
     Put(bytes, event.errorCount);
+    if (event.type == BitsEventType::Properties)
+    {
+        Put(bytes, static_cast<std::uint32_t>(event.details.size()));
+        const std::byte* start = reinterpret_cast<const std::byte*>(event.details.data());
+        bytes.insert(bytes.end(), start, start + event.details.size() * sizeof(wchar_t));
+    }
     return bytes;
 }
 BitsEvent DecodeBitsEvent(std::span<const std::byte> bytes)
@@ -78,6 +84,14 @@ BitsEvent DecodeBitsEvent(std::span<const std::byte> bytes)
     event.error = Take<HRESULT>(bytes);
     event.context = Take<BG_ERROR_CONTEXT>(bytes);
     event.errorCount = Take<ULONG>(bytes);
+    if (event.type == BitsEventType::Properties)
+    {
+        const std::uint32_t length = Take<std::uint32_t>(bytes);
+        if (length > bytes.size() / sizeof(wchar_t)) throw std::runtime_error("Truncated BITS details");
+        event.details.resize(length);
+        std::memcpy(event.details.data(), bytes.data(), length * sizeof(wchar_t));
+        bytes = bytes.subspan(length * sizeof(wchar_t));
+    }
     if (!bytes.empty()) throw std::runtime_error("Trailing BITS event");
     return event;
 }

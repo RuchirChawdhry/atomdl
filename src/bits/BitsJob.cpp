@@ -1,4 +1,6 @@
 #include "BitsJob.h"
+#include <bits5_0.h>
+#include <sstream>
 #include <utility>
 
 namespace bits
@@ -128,5 +130,57 @@ Job::Metadata Job::Inspect() const
         }
     }
     return value;
+}
+
+std::wstring Job::Details() const
+{
+    const Metadata metadata = Inspect();
+    wchar_t guid[40]{};
+    StringFromGUID2(Id(), guid, 40);
+    ULONG delay = 0, timeout = 0;
+    Check(job->GetMinimumRetryDelay(&delay), "GetMinimumRetryDelay");
+    Check(job->GetNoProgressTimeout(&timeout), "GetNoProgressTimeout");
+    LPWSTR owner = nullptr;
+    Check(job->GetOwner(&owner), "GetOwner");
+    std::wostringstream text;
+    text << L"Job GUID: " << guid << L"\r\nOwner SID: " << owner
+        << L"\r\nNative state: " << metadata.state << L"\r\nPriority: " << metadata.priority
+        << L"\r\nBytes transferred: " << metadata.progress.BytesTransferred
+        << L"\r\nTotal bytes: ";
+    CoTaskMemFree(owner);
+    if (metadata.progress.BytesTotal == BG_SIZE_UNKNOWN) text << L"Unknown";
+    else text << metadata.progress.BytesTotal;
+    text << L"\r\nMinimum retry delay: " << delay << L" seconds"
+         << L"\r\nNo-progress timeout: " << timeout << L" seconds"
+         << L"\r\nError count: " << metadata.errorCount << L"\r\nHRESULT: 0x"
+         << std::hex << static_cast<unsigned long>(metadata.error) << std::dec
+         << L"\r\nError context: " << metadata.errorContext << L"\r\n" << metadata.errorDescription;
+    const auto timestamp = [&text](const wchar_t* label, const FILETIME& time) {
+        SYSTEMTIME value{};
+        if ((time.dwLowDateTime || time.dwHighDateTime) && FileTimeToSystemTime(&time, &value))
+            text << L"\r\n" << label << L": " << value.wYear << L"-" << value.wMonth << L"-" << value.wDay
+                 << L" " << value.wHour << L":" << value.wMinute << L":" << value.wSecond << L" UTC";
+    };
+    timestamp(L"Created", metadata.times.CreationTime);
+    timestamp(L"Modified", metadata.times.ModificationTime);
+    timestamp(L"Transferred", metadata.times.TransferCompletionTime);
+    Microsoft::WRL::ComPtr<IEnumBackgroundCopyFiles> files;
+    Check(job->EnumFiles(files.GetAddressOf()), "EnumFiles");
+    Microsoft::WRL::ComPtr<IBackgroundCopyFile> file;
+    ULONG fetched = 0;
+    if (SUCCEEDED(files->Next(1, file.GetAddressOf(), &fetched)) && fetched)
+    {
+        Microsoft::WRL::ComPtr<IBackgroundCopyFile5> extended;
+        if (SUCCEEDED(file.As(&extended)))
+        {
+            BITS_FILE_PROPERTY_VALUE headers{};
+            if (SUCCEEDED(extended->GetProperty(BITS_FILE_PROPERTY_ID_HTTP_RESPONSE_HEADERS, &headers)) && headers.String)
+            {
+                text << L"\r\n\r\nHTTP response headers:\r\n" << headers.String;
+                CoTaskMemFree(headers.String);
+            }
+        }
+    }
+    return text.str();
 }
 }

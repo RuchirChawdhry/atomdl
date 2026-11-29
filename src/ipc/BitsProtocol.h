@@ -14,7 +14,7 @@ struct BitsCommand
     storage::DownloadRecord record;
 };
 
-enum class BitsEventType : std::uint32_t { Associated = 1, State, Error, Missing, Reconnected };
+enum class BitsEventType : std::uint32_t { Associated = 1, State, Error, Missing, Reconnected, Properties };
 struct BitsEvent
 {
     BitsEventType type = BitsEventType::State;
@@ -27,6 +27,7 @@ struct BitsEvent
     HRESULT error = S_OK;
     BG_ERROR_CONTEXT context{};
     ULONG errorCount = 0;
+    std::wstring details;
 };
 Datagram Encode(const BitsCommand& command);
 BitsCommand DecodeBitsCommand(std::span<const std::byte> bytes);

@@ -5,7 +5,7 @@
 
 namespace ipc
 {
-enum class StorageOp : std::uint32_t { Insert = 1, Update, Delete, Query, Shutdown, StartBits, ResumeBits, SuspendBits, CancelBits, RetryBits, PriorityBits, ReconcileBits };
+enum class StorageOp : std::uint32_t { Insert = 1, Update, Delete, Query, Shutdown, StartBits, ResumeBits, SuspendBits, CancelBits, RetryBits, PriorityBits, ReconcileBits, InspectBits };
 enum class CatalogOrder : std::uint8_t { Primary, DateAdded, TotalBytes, DownloadedBytes };
 
 struct CatalogQuery
@@ -27,7 +27,7 @@ struct StorageCommand
 
 Datagram Encode(const StorageCommand& command);
 StorageCommand DecodeCommand(std::span<const std::byte> bytes);
-enum class CatalogEventType : std::uint32_t { Begin = 1, Record, End, Error, Changed };
+enum class CatalogEventType : std::uint32_t { Begin = 1, Record, End, Error, Changed, Properties };
 
 struct CatalogEvent
 {

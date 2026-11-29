@@ -190,6 +190,16 @@ void Worker::Run(std::promise<void> ready)
                         break;
                     }
                     case ipc::BitsOp::Priority: job.SetPriority(command.priority); break;
+                    case ipc::BitsOp::Inspect:
+                    {
+                        ipc::BitsEvent event;
+                        event.type = ipc::BitsEventType::Properties;
+                        event.id = command.id;
+                        event.job = job.Id();
+                        event.details = job.Details();
+                        if (!output.empty()) ipc::Send(output.c_str(), ipc::Encode(event));
+                        break;
+                    }
                     default: break;
                     }
                     if (jobs.contains(command.id)) publish(command.id, jobs.at(command.id), ipc::BitsEventType::State);

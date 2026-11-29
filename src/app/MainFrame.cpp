@@ -22,6 +22,8 @@ BEGIN_MESSAGE_MAP(MainFrame, CFrameWnd)
     ON_COMMAND(ID_DOWNLOAD_RETRY, &MainFrame::OnRetry)
     ON_COMMAND(ID_DOWNLOAD_OPEN, &MainFrame::OnOpenFile)
     ON_COMMAND(ID_DOWNLOAD_FOLDER, &MainFrame::OnOpenFolder)
+    ON_COMMAND(ID_DOWNLOAD_PROPERTIES, &MainFrame::OnProperties)
+    ON_UPDATE_COMMAND_UI(ID_DOWNLOAD_PROPERTIES, &MainFrame::OnUpdateBackend)
     ON_COMMAND_RANGE(ID_BITS_PRIORITY_FOREGROUND, ID_BITS_PRIORITY_LOW, &MainFrame::OnPriority)
     ON_UPDATE_COMMAND_UI_RANGE(ID_BITS_PRIORITY_FOREGROUND, ID_BITS_PRIORITY_LOW, &MainFrame::OnUpdatePriority)
     ON_COMMAND(ID_ADD_URL, &MainFrame::OnAddUrl)
@@ -206,6 +208,8 @@ void MainFrame::OnContextMenu(CWnd* window, CPoint point)
     popup.AppendMenu(MF_STRING | (CanCommand(ID_DOWNLOAD_REMOVE) ? MF_ENABLED : MF_GRAYED), ID_DOWNLOAD_REMOVE, L"Remove");
     popup.AppendMenu(MF_STRING | (CanCommand(ID_DOWNLOAD_OPEN) ? MF_ENABLED : MF_GRAYED), ID_DOWNLOAD_OPEN, L"Open file");
     popup.AppendMenu(MF_STRING | (CanCommand(ID_DOWNLOAD_FOLDER) ? MF_ENABLED : MF_GRAYED), ID_DOWNLOAD_FOLDER, L"Open containing folder");
+    popup.AppendMenu(MF_SEPARATOR);
+    popup.AppendMenu(MF_STRING | (CanCommand(ID_DOWNLOAD_PROPERTIES) ? MF_ENABLED : MF_GRAYED), ID_DOWNLOAD_PROPERTIES, L"Properties...");
     popup.TrackPopupMenu(TPM_LEFTALIGN | TPM_RIGHTBUTTON, point.x, point.y, this);
 }
 
@@ -410,6 +414,11 @@ void MainFrame::RequestCatalog()
 
 void MainFrame::ApplyCatalogEvent(const ipc::CatalogEvent& event)
 {
+    if (event.type == ipc::CatalogEventType::Properties)
+    {
+        ShowProperties(event.error);
+        return;
+    }
     if (event.type == ipc::CatalogEventType::Error)
     {
         receivingCatalog = false;
@@ -561,6 +570,7 @@ bool MainFrame::CanCommand(UINT id) const
     if (id >= ID_BITS_PRIORITY_FOREGROUND && id <= ID_BITS_PRIORITY_LOW)
         return record->bitsJobId && record->status != DownloadStatus::Completed &&
             record->status != DownloadStatus::Cancelled && record->bitsState != BG_JOB_STATE_TRANSFERRED;
+    if (id == ID_DOWNLOAD_PROPERTIES) return true;
     if (id == ID_DOWNLOAD_OPEN || id == ID_DOWNLOAD_FOLDER)
         return record->status == DownloadStatus::Completed && !record->destinationPath.empty();
     if (id == ID_DOWNLOAD_RETRY)
@@ -680,4 +690,53 @@ void MainFrame::OnOpenFolder()
     ILFree(item);
     if (SUCCEEDED(initialized)) CoUninitialize();
     if (FAILED(result)) statusBar.SetPaneText(0, L"Could not open containing folder");
+}
+
+namespace
+{
+class BitsPropertiesDialog final : public CDialog
+{
+public:
+    BitsPropertiesDialog(CWnd* parent, const std::wstring& details)
+        : CDialog(IDD_BITS_PROPERTIES, parent), details(details) {}
+protected:
+    BOOL OnInitDialog() override
+    {
+        CDialog::OnInitDialog();
+        SetDlgItemText(IDC_BITS_DETAILS, details.c_str());
+        return TRUE;
+    }
+private:
+    std::wstring details;
+};
+}
+void MainFrame::ShowProperties(const std::wstring& details)
+{
+    BitsPropertiesDialog dialog(this, details);
+    dialog.DoModal();
+}
+void MainFrame::OnProperties()
+{
+    if (!CanCommand(ID_DOWNLOAD_PROPERTIES)) return;
+    const auto record = SelectedRecord();
+    if (record->bitsJobId && record->status != DownloadStatus::Completed &&
+        record->status != DownloadStatus::Cancelled)
+    {
+        SendSelected(ipc::StorageOp::InspectBits);
+        return;
+    }
+    std::wstring text = L"Filename: " + record->filename + L"\r\nURL: " + record->url +
+        L"\r\nDestination: " + record->destinationPath + L"\r\nBytes transferred: " +
+        std::to_wstring(record->downloadedBytes);
+    if (record->bitsJobId)
+    {
+        wchar_t guid[40]{};
+        StringFromGUID2(*record->bitsJobId, guid, 40);
+        text += L"\r\nHistorical BITS job GUID: ";
+        text += guid;
+    }
+    text += L"\r\nLast native state: " + (record->bitsState ?
+        std::to_wstring(*record->bitsState) : std::wstring(L"Not assigned"));
+    text += L"\r\nLive job properties are available only while a BITS job exists.";
+    ShowProperties(text);
 }

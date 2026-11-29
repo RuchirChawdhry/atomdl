@@ -155,6 +155,7 @@ Datagram Encode(const StorageCommand& command)
     case StorageOp::ResumeBits:
     case StorageOp::SuspendBits:
     case StorageOp::CancelBits:
+    case StorageOp::InspectBits:
     case StorageOp::RetryBits: writer.Put(command.id); break;
     case StorageOp::PriorityBits: writer.Put(command.id); writer.Put(command.priority); break;
     case StorageOp::ReconcileBits: break;
@@ -178,6 +179,7 @@ StorageCommand DecodeCommand(std::span<const std::byte> bytes)
     case StorageOp::ResumeBits:
     case StorageOp::SuspendBits:
     case StorageOp::CancelBits:
+    case StorageOp::InspectBits:
     case StorageOp::RetryBits: command.id = reader.Get<std::int32_t>(); break;
     case StorageOp::PriorityBits: command.id = reader.Get<std::int32_t>(); command.priority = reader.Get<std::uint8_t>(); break;
     case StorageOp::ReconcileBits: break;
@@ -205,6 +207,7 @@ Datagram Encode(const CatalogEvent& event)
     case CatalogEventType::Changed:
     case CatalogEventType::Record: writer.Record(event.record); break;
     case CatalogEventType::End: break;
+    case CatalogEventType::Properties:
     case CatalogEventType::Error: writer.Text(event.error); break;
     }
     return std::move(writer.bytes);
@@ -222,6 +225,7 @@ CatalogEvent DecodeEvent(std::span<const std::byte> bytes)
     case CatalogEventType::Changed:
     case CatalogEventType::Record: event.record = reader.Record(); break;
     case CatalogEventType::End: break;
+    case CatalogEventType::Properties:
     case CatalogEventType::Error: event.error = reader.Text(); break;
     default: throw std::runtime_error("Unknown catalog event");
     }

@@ -35,6 +35,7 @@ public:
         std::wstring errorDescription;
     };
     Metadata Inspect() const;
+    std::wstring Details() const;
     GUID Id() const;
     BG_JOB_STATE State() const;
     IBackgroundCopyJob* Native() const { return job.Get(); }

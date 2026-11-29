@@ -260,6 +260,18 @@ void StorageWorker::Run(const DatabasePaths& paths, std::promise<void> ready)
                     try
                     {
                         const ipc::BitsEvent event = ipc::DecodeBitsEvent(bitsEvents.Take());
+                        if (event.type == ipc::BitsEventType::Properties)
+                        {
+                            if (!output.empty())
+                            {
+                                ipc::CatalogEvent details;
+                                details.type = ipc::CatalogEventType::Properties;
+                                details.error = event.details;
+                                ipc::Send(output.c_str(), ipc::Encode(details));
+                            }
+                            bitsEvents.Arm();
+                            continue;
+                        }
                         const auto before = store.Get(event.id);
                         ApplyBits(store, event);
                         const auto after = store.Get(event.id);
@@ -320,6 +332,7 @@ void StorageWorker::Run(const DatabasePaths& paths, std::promise<void> ready)
                     case ipc::StorageOp::RetryBits:
                     case ipc::StorageOp::SuspendBits:
                     case ipc::StorageOp::CancelBits:
+                    case ipc::StorageOp::InspectBits:
                     case ipc::StorageOp::PriorityBits:
                     {
                         if (!useBits) break;
@@ -334,6 +347,7 @@ void StorageWorker::Run(const DatabasePaths& paths, std::promise<void> ready)
                         if (command.operation == ipc::StorageOp::SuspendBits) operation = ipc::BitsOp::Suspend;
                         if (command.operation == ipc::StorageOp::CancelBits) operation = ipc::BitsOp::Cancel;
                         if (command.operation == ipc::StorageOp::RetryBits) operation = ipc::BitsOp::Retry;
+                        if (command.operation == ipc::StorageOp::InspectBits) operation = ipc::BitsOp::Inspect;
                         if (command.operation == ipc::StorageOp::PriorityBits) operation = ipc::BitsOp::Priority;
                         SendBits(operation, record, static_cast<BG_JOB_PRIORITY>(command.priority));
                         break;
