@@ -15,6 +15,8 @@ bool MainFrame::CreateControls()
         return false;
     if (!downloadToolbar.CreateBar(this))
         return false;
+    if (!viewToolbar.CreateBar(this))
+        return false;
     if (!downloads.CreateTable(this))
         return false;
 

@@ -4,6 +4,7 @@
 #include <cstdint>
 #include "../ui/DownloadList.h"
 #include "../ui/DownloadToolbar.h"
+#include "../ui/ViewToolbar.h"
 
 class MainFrame final : public CFrameWnd
 {
@@ -22,6 +23,7 @@ protected:
 private:
     void LayoutContent();
     DownloadToolbar downloadToolbar;
+    ViewToolbar viewToolbar;
     DownloadList downloads;
     CProgressCtrl progressBar;
 };
