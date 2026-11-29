@@ -8,6 +8,7 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+#include "../resources/resource.h"
 
 namespace
 {
@@ -80,7 +81,7 @@ struct Capture
     int height;
 };
 
-Capture SaveWindow(HWND window, HWND progress, const std::filesystem::path& path)
+Capture SaveWindow(HWND window, HWND progress, const std::filesystem::path& path, bool desktop = false)
 {
     RECT bounds{};
     RECT bar{};
@@ -98,7 +99,9 @@ Capture SaveWindow(HWND window, HWND progress, const std::filesystem::path& path
     HGDIOBJ previous = SelectObject(dc, bitmap);
     // Seed the capture so an untouched region can be detected.
     PatBlt(dc, 0, 0, width, height, BLACKNESS);
-    const BOOL printed = PrintWindow(window, dc, 2);
+    const BOOL printed = desktop
+        ? BitBlt(dc, 0, 0, width, height, screen, bounds.left, bounds.top, SRCCOPY | CAPTUREBLT)
+        : PrintWindow(window, dc, 2);
     SelectObject(dc, previous);
     DeleteDC(dc);
     ReleaseDC(nullptr, screen);
@@ -134,6 +137,122 @@ Capture SaveWindow(HWND window, HWND progress, const std::filesystem::path& path
     }
     DeleteObject(bitmap);
     return {hash, width, height};
+}
+
+void WaitForRows(HWND table, int count)
+{
+    for (int attempt = 0; attempt < 100; ++attempt)
+    {
+        DWORD_PTR result = 0;
+        if (SendMessageTimeoutW(table, LVM_GETITEMCOUNT, 0, 0, SMTO_ABORTIFHUNG,
+                                100, &result) && result == static_cast<DWORD_PTR>(count))
+            return;
+        Sleep(50);
+    }
+    throw std::runtime_error("Unexpected table row count");
+}
+
+void SelectCategory(HWND tree, int category)
+{
+    LRESULT item = SendMessageW(tree, TVM_GETNEXTITEM, TVGN_ROOT, 0);
+    if (category != 0)
+    {
+        item = SendMessageW(tree, TVM_GETNEXTITEM, TVGN_CHILD, item);
+        for (int i = 1; i < category; ++i)
+            item = SendMessageW(tree, TVM_GETNEXTITEM, TVGN_NEXT, item);
+    }
+    Require(item != 0 && SendMessageW(tree, TVM_SELECTITEM, TVGN_CARET, item),
+            "Select category");
+}
+
+void CaptureState(HWND window, HWND progress, const std::filesystem::path& dir,
+                  const wchar_t* file, bool desktop = false)
+{
+    Sleep(300);
+    const Capture capture = SaveWindow(window, progress, dir / file, desktop);
+    std::wcout << file << L" " << capture.width << L"x" << capture.height << L'\n';
+}
+
+void WaitForMenu(HWND window, bool open)
+{
+    const DWORD thread = GetWindowThreadProcessId(window, nullptr);
+    for (int attempt = 0; attempt < 100; ++attempt)
+    {
+        GUITHREADINFO info{sizeof(info)};
+        if (GetGUIThreadInfo(thread, &info) &&
+            ((info.flags & GUI_INMENUMODE) != 0) == open)
+            return;
+        Sleep(50);
+    }
+    throw std::runtime_error(open ? "Native popup did not open" : "Native popup did not close");
+}
+
+void CaptureMenu(HWND window, HWND progress, const std::filesystem::path& dir,
+                 const wchar_t* file, wchar_t mnemonic)
+{
+    SetForegroundWindow(window);
+    PostMessageW(window, WM_SYSCOMMAND, SC_KEYMENU, mnemonic);
+    WaitForMenu(window, true);
+    CaptureState(window, progress, dir, file, true);
+    PostMessageW(window, WM_CANCELMODE, 0, 0);
+    WaitForMenu(window, false);
+}
+
+void CaptureInterface(HWND window, HWND progress, const std::filesystem::path& dir)
+{
+    HWND table = GetDlgItem(window, IDC_DOWNLOADS);
+    HWND tree = GetDlgItem(window, IDC_CATEGORIES);
+    WaitForRows(table, 7);
+    CaptureState(window, progress, dir, L"04-main.png");
+
+    CaptureMenu(window, progress, dir, L"05-file-menu.png", L'f');
+    CaptureMenu(window, progress, dir, L"06-download-menu.png", L'd');
+
+    SelectCategory(tree, 2);
+    WaitForRows(table, 1);
+    CaptureState(window, progress, dir, L"07-active.png");
+    SelectCategory(tree, 4);
+    WaitForRows(table, 2);
+    CaptureState(window, progress, dir, L"08-completed.png");
+    SelectCategory(tree, 0);
+    WaitForRows(table, 7);
+
+    HWND header = reinterpret_cast<HWND>(SendMessageW(table, LVM_GETHEADER, 0, 0));
+    Require(header != nullptr, "List header");
+    PostMessageW(header, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(35, 8));
+    PostMessageW(header, WM_LBUTTONUP, 0, MAKELPARAM(35, 8));
+    CaptureState(window, progress, dir, L"09-sorted.png");
+
+    RECT headerBounds{};
+    GetWindowRect(header, &headerBounds);
+    POINT row{headerBounds.left + 40, headerBounds.bottom + 8};
+    POINT client = row;
+    ScreenToClient(table, &client);
+    PostMessageW(table, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(client.x, client.y));
+    PostMessageW(table, WM_LBUTTONUP, 0, MAKELPARAM(client.x, client.y));
+    Sleep(100);
+    Require(SendMessageW(table, LVM_GETSELECTEDCOUNT, 0, 0) != 0, "Select table row");
+    SetForegroundWindow(window);
+    PostMessageW(window, WM_CONTEXTMENU, reinterpret_cast<WPARAM>(table), MAKELPARAM(row.x, row.y));
+    WaitForMenu(window, true);
+    CaptureState(window, progress, dir, L"10-context-menu.png", true);
+    PostMessageW(window, WM_CANCELMODE, 0, 0);
+    WaitForMenu(window, false);
+
+    PostMessageW(window, WM_COMMAND, ID_VIEW_CATEGORIES, 0);
+    Sleep(100);
+    Require(!IsWindowVisible(tree), "Hide sidebar");
+    CaptureState(window, progress, dir, L"11-sidebar-hidden.png");
+    PostMessageW(window, WM_COMMAND, ID_VIEW_CATEGORIES, 0);
+    Sleep(100);
+    Require(IsWindowVisible(tree), "Restore sidebar");
+
+    Require(SetWindowPos(window, nullptr, 20, 20, 760, 480, SWP_NOZORDER | SWP_NOACTIVATE),
+            "Resize window");
+    CaptureState(window, progress, dir, L"12-resized.png");
+    ShowWindow(window, SW_MAXIMIZE);
+    CaptureState(window, progress, dir, L"13-maximized.png");
+    ShowWindow(window, SW_RESTORE);
 }
 }
 
@@ -188,10 +307,29 @@ int wmain(int argc, wchar_t** argv)
             for (const std::uint64_t hash : hashes)
                 Require(hash != capture.progressHash, "Progress image did not change");
             hashes.push_back(capture.progressHash);
+            if (values[index] == 63)
+                CaptureInterface(window, progress, std::filesystem::path(argv[2]));
             std::wcout << path.wstring() << L" " << capture.width << L"x"
                        << capture.height << L" progress=" << values[index]
                        << L" pixel_hash=" << capture.progressHash << L'\n';
         }
+        // Close the demo process, then capture ordinary empty startup.
+        CloseHandle(sender);
+        sender = INVALID_HANDLE_VALUE;
+        PostMessageW(window, WM_CLOSE, 0, 0);
+        Require(WaitForSingleObject(process.hProcess, 5000) == WAIT_OBJECT_0, "Close demo");
+        DWORD demoExit = 1;
+        Require(GetExitCodeProcess(process.hProcess, &demoExit) && demoExit == 0, "Demo exit");
+        CloseHandle(process.hThread);
+        CloseHandle(process.hProcess);
+        process = PROCESS_INFORMATION{};
+        window = nullptr;
+        Require(CreateProcessW(argv[1], nullptr, nullptr, nullptr, FALSE, 0,
+                               nullptr, nullptr, &startup, &process), "Start empty application");
+        window = WaitForWindow(process.dwProcessId);
+        progress = GetDlgItem(window, IDC_PROGRESS);
+        WaitForRows(GetDlgItem(window, IDC_DOWNLOADS), 0);
+        CaptureState(window, progress, std::filesystem::path(argv[2]), L"14-empty.png");
         exitCode = 0;
     }
     catch (const std::exception& error)
