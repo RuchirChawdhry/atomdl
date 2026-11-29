@@ -82,6 +82,8 @@ bool MainFrame::CreateControls(bool demonstration)
     statusBar.SetCounts(downloads.RecordCount(), downloads.ActiveCount());
     RecalcLayout();
     propertiesReady = true;
+    if (!nativeProperties.Available())
+        OutputDebugStringW(L"AtomDL: global atom introspection unavailable in this process.\n");
     PublishNativeState();
     return true;
 }
@@ -777,7 +779,7 @@ void MainFrame::OnSelectionChanged(NMHDR*, LRESULT* result)
 }
 void MainFrame::PublishNativeState()
 {
-    if (!propertiesReady) return;
+    if (!propertiesReady || !nativeProperties.Available()) return;
     const HWND window = GetSafeHwnd();
     const int selected = downloads.GetNextItem(-1, LVNI_SELECTED);
     const ULONG_PTR id = selected < 0 || storageSlot.empty() ? 0 : downloads.GetItemData(selected);

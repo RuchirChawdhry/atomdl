@@ -6,6 +6,7 @@
 namespace atoms
 {
 enum class Scope { Local, Global };
+DWORD GlobalAccessError();
 
 inline ATOM Find(Scope scope, const wchar_t* name)
 {

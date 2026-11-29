@@ -22,6 +22,7 @@ std::vector<std::wstring> Endpoints(const Component& component);
 class WindowProperties final
 {
 public:
+    bool Available() const { return available; }
     ~WindowProperties() { Clear(); }
     void Identify(HWND window, const wchar_t* role);
     void Set(HWND window, const wchar_t* name, ULONG_PTR value);
@@ -33,6 +34,7 @@ private:
         std::wstring name;
         std::unique_ptr<Atom> key;
     };
+    bool available = GlobalAccessError() == ERROR_SUCCESS;
     std::vector<Entry> entries;
     std::vector<std::unique_ptr<Atom>> roles;
 };

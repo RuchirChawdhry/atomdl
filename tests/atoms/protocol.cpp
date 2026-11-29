@@ -1,4 +1,5 @@
 #include "AtomMessage.h"
+#include "GlobalAccess.h"
 #include "../../src/ipc/DatagramMailbox.h"
 #include "../esent/ChildProcess.h"
 #include <cstring>
@@ -7,6 +8,7 @@ int wmain(int argc, wchar_t** argv)
 {
     try
     {
+        if (const int access = GlobalExperimentAccess()) return access;
         atoms::Atom command(atoms::Scope::Global, L"AtomDL.Experimental.Progress");
         atoms::Atom component(atoms::Scope::Global, L"AtomDL.Experimental.UI");
         if (argc == 2)

@@ -1,4 +1,4 @@
-#include "Atom.h"
+#include "GlobalAccess.h"
 #include "../esent/ChildProcess.h"
 #include <chrono>
 #include <iostream>
@@ -76,10 +76,9 @@ void Capacity()
     for (ATOM id : ids) DeleteAtom(id);
     Require(!FindAtomW((prefix + L"0").c_str()), "Capacity cleanup");
 }
-void Concurrent()
+void Concurrent(bool global)
 {
     const auto prefix = Prefix();
-    for (bool global : {false, true})
     {
         const atoms::Scope scope = global ? atoms::Scope::Global : atoms::Scope::Local;
         atoms::Atom anchor(scope, prefix.c_str());
@@ -168,9 +167,19 @@ int wmain(int argc, wchar_t** argv)
     {
         Require(argc >= 2, "Mode");
         const std::wstring mode(argv[1]);
-        if (mode == L"baseline") { Baseline(false, 4000); Baseline(true, 128); }
+        if (mode == L"baseline") Baseline(false, 4000);
+        else if (mode == L"global_baseline")
+        {
+            if (const int access = GlobalExperimentAccess()) return access;
+            Baseline(true, 128);
+        }
         else if (mode == L"capacity") Capacity();
-        else if (mode == L"concurrent") Concurrent();
+        else if (mode == L"concurrent") Concurrent(false);
+        else if (mode == L"global_concurrent")
+        {
+            if (const int access = GlobalExperimentAccess()) return access;
+            Concurrent(true);
+        }
         else if (mode == L"buckets")
         {
             Require(argc == 3, "Bucket count");
@@ -180,7 +189,11 @@ int wmain(int argc, wchar_t** argv)
             Baseline(false, 8000);
         }
         else if (mode == L"interning") Interning();
-        else if (mode == L"properties") Properties();
+        else if (mode == L"properties")
+        {
+            if (const int access = GlobalExperimentAccess()) return access;
+            Properties();
+        }
         else throw std::runtime_error("Unknown mode");
         return 0;
     }

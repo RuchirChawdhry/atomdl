@@ -1,4 +1,4 @@
-#include "Atom.h"
+#include "GlobalAccess.h"
 #include "../esent/ChildProcess.h"
 #include <iostream>
 
@@ -23,6 +23,7 @@ int wmain(int argc, wchar_t** argv)
             Sleep(INFINITE);
             return 1;
         }
+        if (const int access = GlobalExperimentAccess()) return access;
         const std::wstring name = L"AtomDL.Cross." + std::to_wstring(GetCurrentProcessId()) +
             L"." + std::to_wstring(GetTickCount64());
         if (argc == 2 && std::wstring_view(argv[1]) == L"termination")

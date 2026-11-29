@@ -4,6 +4,7 @@ namespace atoms
 {
 void WindowProperties::Set(HWND window, const wchar_t* name, ULONG_PTR value)
 {
+    if (!available) return;
     // Encode scalar zero as one. Never store process-local pointers.
     for (const Entry& entry : entries)
         if (entry.window == window && entry.name == name)
@@ -20,6 +21,7 @@ void WindowProperties::Set(HWND window, const wchar_t* name, ULONG_PTR value)
 }
 void WindowProperties::Identify(HWND window, const wchar_t* role)
 {
+    if (!available) return;
     auto atom = std::make_unique<Atom>(Scope::Global, role);
     Set(window, ComponentKey, atom->Id());
     roles.push_back(std::move(atom));

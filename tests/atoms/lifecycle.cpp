@@ -1,4 +1,4 @@
-#include "Atom.h"
+#include "GlobalAccess.h"
 #include "../esent/ChildProcess.h"
 #include <iostream>
 
@@ -9,6 +9,8 @@ int wmain(int argc, wchar_t** argv)
         Require(argc == 2, "scope");
         const atoms::Scope scope = std::wstring_view(argv[1]) == L"global" ?
             atoms::Scope::Global : atoms::Scope::Local;
+        if (scope == atoms::Scope::Global)
+            if (const int access = GlobalExperimentAccess()) return access;
         const std::wstring name = L"AtomDL.Experiment.\u0928\u092e\u0938\u094d\u0924\u0947." +
             std::to_wstring(GetCurrentProcessId()) + L"." + std::to_wstring(GetTickCount64());
         Require(!atoms::Find(scope, name.c_str()), "Unique test name");
