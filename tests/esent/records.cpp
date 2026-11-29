@@ -1,6 +1,7 @@
 #include "DownloadStore.h"
 #include "EsentError.h"
 #include "TestDirectory.h"
+#include "StorageTransaction.h"
 #include <iostream>
 #include <stdexcept>
 #include <string_view>
@@ -155,6 +156,47 @@ void TestDelete(EsentDatabase& database)
     std::cout << "deleted=3 missing=passed stable_ids=passed empty=passed\n";
 }
 
+void TestTransactions(EsentDatabase& database)
+{
+    DownloadStore store(database);
+    DownloadRecord original = Sample();
+    original.id = store.Insert(original);
+    DownloadRecord removable = Sample();
+    removable.id = store.Insert(removable);
+    DownloadRecord changed = original;
+    changed.status = DownloadStatus::Failed;
+    changed.errorCode = 123;
+    std::int32_t rolledBack = 0;
+    {
+        storage::StorageTransaction group(database.Session());
+        rolledBack = store.Insert(Sample());
+        Require(store.Update(changed) && store.Delete(removable.id), "Grouped mutations");
+        Require(store.Get(rolledBack).has_value() && store.Get(original.id) == changed &&
+                !store.Get(removable.id), "Read own transaction");
+        group.Rollback();
+    }
+    Require(!store.Get(rolledBack) && store.Get(original.id) == original &&
+            store.Get(removable.id) == removable, "Rollback all mutations");
+
+    std::int32_t implicit = 0;
+    {
+        storage::StorageTransaction group(database.Session());
+        implicit = store.Insert(Sample());
+    }
+    Require(!store.Get(implicit), "Rollback on scope exit");
+
+    std::int32_t committed = 0;
+    {
+        storage::StorageTransaction group(database.Session());
+        committed = store.Insert(Sample());
+        Require(store.Update(changed) && store.Delete(removable.id), "Second group");
+        group.Commit();
+    }
+    Require(store.Get(committed).has_value() && store.Get(original.id) == changed &&
+            !store.Get(removable.id), "Commit all mutations");
+    std::cout << "grouped_insert_update_delete=passed explicit_rollback=passed scope_rollback=passed commit=passed\n";
+}
+
 int main(int argc, char** argv)
 {
     try
@@ -174,6 +216,8 @@ int main(int argc, char** argv)
             TestUpdate(database);
         else if (scenario == "delete")
             TestDelete(database);
+        else if (scenario == "transactions")
+            TestTransactions(database);
         else
             throw std::runtime_error("Unknown test");
         database.Close();

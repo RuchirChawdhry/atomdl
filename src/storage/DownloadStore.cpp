@@ -1,33 +1,9 @@
 #include "DownloadStore.h"
 #include "EsentError.h"
+#include "StorageTransaction.h"
 
 namespace storage
 {
-namespace
-{
-class Transaction final
-{
-public:
-    explicit Transaction(JET_SESID session) : session(session)
-    {
-        CheckJet(JetBeginTransaction(session), "JetBeginTransaction");
-    }
-    ~Transaction()
-    {
-        if (active)
-            JetRollback(session, 0);
-    }
-    void Commit()
-    {
-        CheckJet(JetCommitTransaction(session, 0), "JetCommitTransaction");
-        active = false;
-    }
-private:
-    JET_SESID session;
-    bool active = true;
-};
-}
-
 DownloadStore::DownloadStore(EsentDatabase& database) : session(database.Session())
 {
     CheckJet(JetOpenTableA(session, database.Handle(), "Downloads", nullptr, 0, 0, &table),
@@ -96,7 +72,7 @@ void DownloadStore::WriteFields(const DownloadRecord& record)
 
 std::int32_t DownloadStore::Insert(const DownloadRecord& record)
 {
-    Transaction transaction(session);
+    StorageTransaction transaction(session);
     CheckJet(JetSetCurrentIndexA(session, table, nullptr), "Select primary index");
     CheckJet(JetPrepareUpdate(session, table, JET_prepInsert), "Prepare insert");
     try
@@ -183,7 +159,7 @@ DownloadRecord DownloadStore::Read()
 
 std::optional<DownloadRecord> DownloadStore::Get(std::int32_t id)
 {
-    Transaction transaction(session);
+    StorageTransaction transaction(session);
     std::optional<DownloadRecord> record;
     if (Seek(id))
         record = Read();
@@ -204,7 +180,7 @@ std::vector<DownloadRecord> DownloadStore::ReadAll(JET_ERR position, long direct
 
 std::vector<DownloadRecord> DownloadStore::Enumerate()
 {
-    Transaction transaction(session);
+    StorageTransaction transaction(session);
     CheckJet(JetSetCurrentIndexA(session, table, nullptr), "Select primary index");
     std::vector<DownloadRecord> records = ReadAll(
         JetMove(session, table, JET_MoveFirst, 0), JET_MoveNext);
@@ -213,7 +189,7 @@ std::vector<DownloadRecord> DownloadStore::Enumerate()
 }
 bool DownloadStore::Update(const DownloadRecord& record)
 {
-    Transaction transaction(session);
+    StorageTransaction transaction(session);
     if (!Seek(record.id))
     {
         transaction.Commit();
@@ -236,7 +212,7 @@ bool DownloadStore::Update(const DownloadRecord& record)
 }
 bool DownloadStore::Delete(std::int32_t id)
 {
-    Transaction transaction(session);
+    StorageTransaction transaction(session);
     if (!Seek(id))
     {
         transaction.Commit();
