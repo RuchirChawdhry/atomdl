@@ -2,6 +2,9 @@
 #include <afxwin.h>
 #include <afxcmn.h>
 #include <cstdint>
+#include <map>
+#include <optional>
+#include <bits.h>
 #include "../ui/DownloadList.h"
 #include "../ui/DownloadToolbar.h"
 #include "../ui/ViewToolbar.h"
@@ -21,7 +24,7 @@ public:
     bool HasProgress(std::uint32_t progress) const;
     bool TestInterface();
     void ApplyCatalogEvent(const ipc::CatalogEvent& event);
-    void ConnectCatalog(const std::wstring& slot);
+    void ConnectCatalog(const std::wstring& slot, bool enableBits = false);
     int AdvanceCatalogTest();
 
 protected:
@@ -32,6 +35,7 @@ protected:
     afx_msg void OnUpdateBar(CCmdUI* command);
     afx_msg void OnRefresh();
     afx_msg void OnColumns();
+    afx_msg void OnStart();
     afx_msg void OnAddUrl();
     afx_msg void OnRemove();
     afx_msg void OnUpdateBackend(CCmdUI* command);
@@ -44,9 +48,13 @@ private:
     void InsertCatalogRecord(const storage::DownloadRecord& record);
     int catalogTestStage = 0;
     DWORD_PTR catalogTestNewId = 0;
+    std::optional<storage::DownloadRecord> SelectedRecord() const;
+    bool CanCommand(UINT id) const;
     void RequestCatalog();
     void SendStorage(const ipc::StorageCommand& command);
     std::wstring storageSlot;
+    bool bitsEnabled = false;
+    std::map<std::int32_t, storage::DownloadRecord> catalogRecords, incomingRecords;
     ipc::CatalogQuery catalogQuery;
     std::vector<DownloadRecord> incoming;
     bool receivingCatalog = false;

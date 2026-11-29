@@ -133,7 +133,7 @@ public:
                     reconcile.operation = ipc::StorageOp::ReconcileBits;
                     ipc::Send(worker->Slot().c_str(), ipc::Encode(reconcile));
                 }
-                frame->ConnectCatalog(worker->Slot());
+                frame->ConnectCatalog(worker->Slot(), !catalogTest);
             }
             catch (const std::exception& error)
             {

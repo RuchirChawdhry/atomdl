@@ -2,6 +2,7 @@
 #include "../ui/DemoRecords.h"
 #include "../ui/CatalogDisplay.h"
 #include "../ui/AddUrlDialog.h"
+#include "../ui/DownloadDestination.h"
 #include "../../resources/resource.h"
 #include <algorithm>
 #include <uxtheme.h>
@@ -12,6 +13,7 @@ BEGIN_MESSAGE_MAP(MainFrame, CFrameWnd)
     ON_UPDATE_COMMAND_UI_RANGE(ID_VIEW_DOWNLOAD_TOOLBAR, ID_VIEW_CATEGORIES, &MainFrame::OnUpdateBar)
     ON_COMMAND(ID_VIEW_REFRESH, &MainFrame::OnRefresh)
     ON_COMMAND(ID_VIEW_COLUMNS, &MainFrame::OnColumns)
+    ON_COMMAND(ID_DOWNLOAD_START, &MainFrame::OnStart)
     ON_COMMAND(ID_ADD_URL, &MainFrame::OnAddUrl)
     ON_COMMAND(ID_DOWNLOAD_REMOVE, &MainFrame::OnRemove)
     ON_UPDATE_COMMAND_UI_RANGE(ID_ADD_URL, ID_DOWNLOAD_FOLDER, &MainFrame::OnUpdateBackend)
@@ -177,12 +179,12 @@ void MainFrame::OnContextMenu(CWnd* window, CPoint point)
 
     CMenu popup;
     popup.CreatePopupMenu();
-    popup.AppendMenu(MF_STRING | MF_GRAYED, ID_DOWNLOAD_START, L"Start");
+    popup.AppendMenu(MF_STRING | (CanCommand(ID_DOWNLOAD_START) ? MF_ENABLED : MF_GRAYED), ID_DOWNLOAD_START, L"Start");
     popup.AppendMenu(MF_STRING | MF_GRAYED, ID_DOWNLOAD_PAUSE, L"Pause");
     popup.AppendMenu(MF_STRING | MF_GRAYED, ID_DOWNLOAD_STOP, L"Stop");
     popup.AppendMenu(MF_STRING | MF_GRAYED, ID_DOWNLOAD_RETRY, L"Retry");
     popup.AppendMenu(MF_SEPARATOR);
-    popup.AppendMenu(MF_STRING | (storageSlot.empty() ? MF_GRAYED : MF_ENABLED), ID_DOWNLOAD_REMOVE, L"Remove");
+    popup.AppendMenu(MF_STRING | (CanCommand(ID_DOWNLOAD_REMOVE) ? MF_ENABLED : MF_GRAYED), ID_DOWNLOAD_REMOVE, L"Remove");
     popup.AppendMenu(MF_STRING | MF_GRAYED, ID_DOWNLOAD_OPEN, L"Open file");
     popup.AppendMenu(MF_STRING | MF_GRAYED, ID_DOWNLOAD_FOLDER, L"Open containing folder");
     popup.TrackPopupMenu(TPM_LEFTALIGN | TPM_RIGHTBUTTON, point.x, point.y, this);
@@ -274,9 +276,7 @@ void MainFrame::OnColumns()
 
 void MainFrame::OnUpdateBackend(CCmdUI* command)
 {
-    const bool connected = !storageSlot.empty();
-    command->Enable(connected && (command->m_nID == ID_ADD_URL ||
-        (command->m_nID == ID_DOWNLOAD_REMOVE && downloads.GetSelectedCount() != 0)));
+    command->Enable(CanCommand(command->m_nID));
 }
 
 void MainFrame::InsertCatalogRecord(const storage::DownloadRecord& record)
@@ -362,9 +362,10 @@ void MainFrame::ApplySystemAppearance()
     categories.SetItemHeight(MulDiv(22, static_cast<int>(GetDpiForWindow(GetSafeHwnd())), 96));
 }
 
-void MainFrame::ConnectCatalog(const std::wstring& slot)
+void MainFrame::ConnectCatalog(const std::wstring& slot, bool enableBits)
 {
     storageSlot = slot;
+    bitsEnabled = enableBits;
     RequestCatalog();
 }
 
@@ -402,17 +403,22 @@ void MainFrame::ApplyCatalogEvent(const ipc::CatalogEvent& event)
     {
     case ipc::CatalogEventType::Begin:
         incoming.clear();
+        incomingRecords.clear();
         incomingTotal = event.total;
         incomingActive = event.active;
         receivingCatalog = true;
         break;
     case ipc::CatalogEventType::Record:
         if (receivingCatalog)
+        {
             incoming.push_back(DisplayRecord(event.record));
+            incomingRecords.insert_or_assign(event.record.id, event.record);
+        }
         break;
     case ipc::CatalogEventType::End:
         if (receivingCatalog)
         {
+            catalogRecords = std::move(incomingRecords);
             downloads.SetCatalog(std::move(incoming));
             statusBar.SetCounts(static_cast<int>(incomingTotal), static_cast<int>(incomingActive));
             statusBar.SetPaneText(0, L"Ready");
@@ -486,5 +492,60 @@ int MainFrame::AdvanceCatalogTest()
             downloads.GetItemData(1) == 1 ? 1 : -1;
     default:
         return -1;
+    }
+}
+
+std::optional<storage::DownloadRecord> MainFrame::SelectedRecord() const
+{
+    if (downloads.GetSelectedCount() != 1) return std::nullopt;
+    const int row = downloads.GetNextItem(-1, LVNI_SELECTED);
+    const auto found = catalogRecords.find(static_cast<std::int32_t>(downloads.GetItemData(row)));
+    return found == catalogRecords.end() ? std::nullopt : std::optional<storage::DownloadRecord>(found->second);
+}
+
+bool MainFrame::CanCommand(UINT id) const
+{
+    if (storageSlot.empty()) return false;
+    if (id == ID_ADD_URL) return true;
+    if (id == ID_DOWNLOAD_REMOVE)
+    {
+        POSITION position = downloads.GetFirstSelectedItemPosition();
+        if (!position) return false;
+        while (position)
+        {
+            const auto found = catalogRecords.find(static_cast<std::int32_t>(
+                downloads.GetItemData(downloads.GetNextSelectedItem(position))));
+            if (found != catalogRecords.end() && found->second.bitsJobId &&
+                found->second.status != DownloadStatus::Completed && found->second.status != DownloadStatus::Cancelled)
+                return false;
+        }
+        return true;
+    }
+    if (!bitsEnabled) return false;
+    const auto record = SelectedRecord();
+    if (!record) return false;
+    if (id == ID_DOWNLOAD_START)
+        return !record->bitsJobId && record->status == DownloadStatus::Queued;
+    return false;
+}
+
+void MainFrame::OnStart()
+{
+    if (!CanCommand(ID_DOWNLOAD_START)) return;
+    storage::DownloadRecord record = *SelectedRecord();
+    try
+    {
+        const auto destination = SelectDownloadDestination(GetSafeHwnd(), record.filename, record.destinationPath);
+        if (!destination) return;
+        record.destinationPath = *destination;
+        ipc::StorageCommand command;
+        command.operation = ipc::StorageOp::StartBits;
+        command.record = record;
+        SendStorage(command);
+    }
+    catch (const std::exception& error)
+    {
+        const CStringA detail(error.what());
+        statusBar.SetPaneText(0, CString(detail));
     }
 }

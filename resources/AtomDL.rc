@@ -129,7 +129,7 @@ FONT 9, "Segoe UI"
 BEGIN
     LTEXT "Download URL:", -1, 7, 7, 286, 10
     EDITTEXT IDC_URL_EDIT, 7, 20, 286, 14, ES_AUTOHSCROLL | WS_TABSTOP
-    LTEXT "Adds a catalog entry. File transfers are not enabled yet.", -1, 7, 39, 286, 10
+    LTEXT "Adds a queued entry. Select Start to choose a destination.", -1, 7, 39, 286, 10
     DEFPUSHBUTTON "Add", IDOK, 187, 55, 50, 14
     PUSHBUTTON "Cancel", IDCANCEL, 243, 55, 50, 14
 END
