@@ -99,8 +99,16 @@ private:
             request.append(buffer, received);
         }
         const bool head = request.starts_with("HEAD ");
+        const bool dynamic = request.find(" /dynamic ") != std::string::npos;
+        const bool noRange = request.find(" /no-range ") != std::string::npos;
         const bool interrupt = request.find(" /interrupt ") != std::string::npos;
         if (head) ++heads; else ++gets;
+        if (request.find(" /redirect ") != std::string::npos)
+        {
+            const std::string response = "HTTP/1.1 302 Found\r\nLocation: /payload.bin\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+            Send(client, response.data(), response.size());
+            return;
+        }
         if (request.find(" /missing ") != std::string::npos)
         {
             const std::string response = "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
@@ -112,7 +120,7 @@ private:
             [](unsigned char c) { return static_cast<char>(tolower(c)); });
         std::size_t first = 0, last = payload.size() - 1;
         const std::size_t range = lower.find("\r\nrange: bytes=");
-        const bool partial = range != std::string::npos;
+        const bool partial = range != std::string::npos && !noRange && !dynamic;
         if (partial)
         {
             ++ranges;
@@ -132,7 +140,8 @@ private:
         std::string response = partial ? "HTTP/1.1 206 Partial Content\r\n" : "HTTP/1.1 200 OK\r\n";
         response += "Content-Type: application/octet-stream\r\nAccept-Ranges: bytes\r\n"
             "Last-Modified: Wed, 01 Jan 2020 00:00:00 GMT\r\nETag: \"atomdl-fixture\"\r\n"
-            "Connection: close\r\nContent-Length: " + std::to_string(last - first + 1) + "\r\n";
+            "Connection: close\r\n";
+        if (!dynamic) response += "Content-Length: " + std::to_string(last - first + 1) + "\r\n";
         if (partial)
             response += "Content-Range: bytes " + std::to_string(first) + "-" + std::to_string(last) + "/" + std::to_string(payload.size()) + "\r\n";
         response += "\r\n";
