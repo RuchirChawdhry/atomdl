@@ -19,6 +19,8 @@ bool MainFrame::CreateControls()
         return false;
     if (!statusBar.CreateBar(this))
         return false;
+    if (!categories.CreateTree(this))
+        return false;
     if (!downloads.CreateTable(this))
         return false;
 
@@ -62,8 +64,11 @@ void MainFrame::LayoutContent()
                    reposQuery, &area);
     const int width = area.Width();
     const int height = area.Height();
+    const int sidebar = categories.GetSafeHwnd() != nullptr ? (std::min)(180, width / 3) : 0;
+    if (categories.GetSafeHwnd() != nullptr)
+        categories.MoveWindow(area.left, area.top, sidebar, (std::max)(0, height - 30));
     if (downloads.GetSafeHwnd() != nullptr)
-        downloads.MoveWindow(area.left, area.top, width, (std::max)(0, height - 30));
+        downloads.MoveWindow(area.left + sidebar, area.top, width - sidebar, (std::max)(0, height - 30));
     if (progressBar.GetSafeHwnd() != nullptr)
         progressBar.MoveWindow(area.left + 8, area.top + (std::max)(0, height - 22),
                                (std::max)(0, width - 16), 16);

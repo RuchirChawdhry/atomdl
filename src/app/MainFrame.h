@@ -6,6 +6,7 @@
 #include "../ui/DownloadToolbar.h"
 #include "../ui/ViewToolbar.h"
 #include "../ui/StatusBar.h"
+#include "../ui/CategoryTree.h"
 
 class MainFrame final : public CFrameWnd
 {
@@ -26,6 +27,7 @@ private:
     DownloadToolbar downloadToolbar;
     ViewToolbar viewToolbar;
     StatusBar statusBar;
+    CategoryTree categories;
     DownloadList downloads;
     CProgressCtrl progressBar;
 };
