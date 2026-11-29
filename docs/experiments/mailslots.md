@@ -18,4 +18,6 @@ ctest --preset release -R mailslot.burst -V
 
 Acceptance: 10,000 messages sent and received in order, with no missing or malformed values. A different result is experimental evidence. Record the environment and observations before changing the design.
 
-Results: Not yet measured.
+Results: Windows Server 2022, [CI run 46269276182](https://github.com/RuchirChawdhry/atomdl/actions/runs/46269276182). Attempted, sent and received: 10,000 each. Missing, malformed, out-of-order, read errors and write errors: 0 each. Elapsed: 0.0099036 s. Throughput: 1,009,730 messages/s. All three existing CI runs passed. This is a single-writer, single-reader, four-byte workload.
+
+M002–M005 are intentionally skipped. Continue with M008, M007 and M006.
