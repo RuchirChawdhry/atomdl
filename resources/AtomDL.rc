@@ -64,3 +64,10 @@ BEGIN
         MENUITEM "&About AtomDL", ID_HELP_ABOUT
     END
 END
+
+STRINGTABLE
+BEGIN
+    ID_STATUS_COUNT "0 downloads"
+    ID_STATUS_ACTIVE "Active: 0"
+    ID_STATUS_SPEED "Speed: --"
+END
