@@ -90,6 +90,13 @@ int wmain(int argc, wchar_t** argv)
         std::cout << "native_component_discovery=passed count=" << count << " endpoints=5\n";
         PostMessageW(frame.window, WM_CLOSE, 0, 0);
         app.Wait();
+        if (mode == L"cleanup")
+        {
+            for (const auto& item : atoms::Discover())
+                Require(item.process != pid, "No stale HWND after exit");
+            Require(!IsWindow(frame.window), "Frame destroyed");
+            std::cout << "orderly_window_cleanup=passed\n";
+        }
         return 0;
     }
     catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
