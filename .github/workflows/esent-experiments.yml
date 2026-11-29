@@ -1,0 +1,32 @@
+name: ESENT configuration experiments
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/esent-experiments.yml'
+permissions:
+  contents: read
+jobs:
+  experiment:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        experiment: [E022]
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Configure
+        run: cmake --preset windows-x64 -DBUILD_SCREENSHOTS=OFF
+      - name: Build experiment
+        run: cmake --build --preset release --target esentConfiguration --parallel
+      - name: Run isolated configurations
+        shell: pwsh
+        run: ./tests/esent/runConfigurations.ps1 -Experiment ${{ matrix.experiment }} -Executable build/windows-x64/tests/esent/Release/esentConfiguration.exe
+      - name: Retain raw results
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: esent-${{ matrix.experiment }}
+          path: experiment-results/
+          if-no-files-found: warn
