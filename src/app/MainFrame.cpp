@@ -41,6 +41,7 @@ bool MainFrame::CreateControls()
         return false;
     progressBar.SetRange32(0, 100);
 
+    statusBar.SetCounts(downloads.RecordCount(), downloads.ActiveCount());
     RecalcLayout();
     return true;
 }
@@ -49,6 +50,7 @@ void MainFrame::ApplyProgress(std::uint32_t progress)
 {
     downloads.ApplyProgress(progress);
     progressBar.SetPos(static_cast<int>(progress));
+    statusBar.SetCounts(downloads.RecordCount(), downloads.ActiveCount());
 }
 
 bool MainFrame::HasProgress(std::uint32_t progress) const

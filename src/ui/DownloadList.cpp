@@ -38,6 +38,10 @@ void DownloadList::ApplyProgress(std::uint32_t progress)
         return;
     records[0].cells[3] = text;
     records[0].numeric[2] = progress;
+    records[0].category = progress == 100 ? Category::Completed :
+        progress == 0 ? Category::Queued : Category::Downloading;
+    records[0].cells[6] = progress == 100 ? L"Completed" :
+        progress == 0 ? L"Queued" : L"Downloading";
     Refresh();
 }
 
@@ -45,7 +49,10 @@ bool DownloadList::HasProgress(std::uint32_t progress) const
 {
     CString text;
     text.Format(L"%u%%", static_cast<unsigned int>(progress));
-    return !records.empty() && records[0].cells[3] == text;
+    for (int row = 0; row < GetItemCount(); ++row)
+        if (GetItemData(row) == 0)
+            return GetItemText(row, 3) == text;
+    return false;
 }
 
 void DownloadList::SetRecords(std::vector<DownloadRecord> values)
