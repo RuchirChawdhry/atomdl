@@ -44,5 +44,12 @@ inline Profile Configuration(const std::string& name)
             PARAM(CacheSizeMax, mib * 1048576 / pageSize)};
         return profile;
     }
+    if (name.starts_with("filecache-"))
+    {
+        const int mode = std::stoi(name.substr(10));
+        profile.parameters = {PARAM(EnableAdvanced, 1), PARAM(EnableFileCache, mode != 0),
+                              PARAM(EnableViewCache, mode == 2)};
+        return profile;
+    }
     throw std::runtime_error("Unknown configuration: " + name);
 }

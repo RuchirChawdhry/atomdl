@@ -79,5 +79,27 @@
       "records": 10000,
       "repeats": 2
     }
+  ],
+  "E025": [
+    {
+      "profile": "default",
+      "records": 10000,
+      "repeats": 2
+    },
+    {
+      "profile": "filecache-0",
+      "records": 10000,
+      "repeats": 2
+    },
+    {
+      "profile": "filecache-1",
+      "records": 10000,
+      "repeats": 2
+    },
+    {
+      "profile": "filecache-2",
+      "records": 10000,
+      "repeats": 2
+    }
   ]
 }
