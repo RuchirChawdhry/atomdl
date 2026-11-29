@@ -15,7 +15,7 @@ ctest --preset release
 
 ## Status
 
-Version 0.3.0. The native interface includes menus, two toolbars, a status bar, a resizable category sidebar and a report-mode list. It does not yet download files. Add URL and Remove operate on the persistent ESENT catalog; transfer commands remain disabled. Normal startup loads the catalog from `%LOCALAPPDATA%\AtomDL\database\AtomDL.edb`. Run `AtomDL.exe --demo` to see sample records.
+The native interface includes menus, two toolbars, a status bar, a resizable category sidebar and a report-mode list. BITS performs the actual HTTP/HTTPS transfers. Add URL creates a persistent queued entry. Select the entry and Start to choose a destination. Pause suspends the job; Start resumes it. Stop cancels it. Retry resumes a failed job or creates a new job for a cancelled entry. The priority menu controls native BITS scheduling. Properties displays native job details. BITS can continue a transfer while AtomDL is closed and the job owner is logged on, subject to service and network policy. Reopen AtomDL to finalize the file and update the catalog. Normal startup loads the catalog from `%LOCALAPPDATA%\AtomDL\database\AtomDL.edb`. Run `AtomDL.exe --demo` to see sample records.
 
 Local mailslots are the sole application messaging transport. Use standard Windows controls and measure actual behavior before adding complexity.
 
@@ -27,7 +27,7 @@ The independent [Screenshots workflow](https://github.com/RuchirChawdhry/atomdl/
 
 Successful PNGs are committed to [screenshots/](screenshots/) on main. Each successful publication replaces the previous set; missing captures are omitted. A run with zero captures does not replace the repository images. Pull requests retain artifacts without committing images. Screenshot-only commits do not trigger either workflow.
 
-The screenshots show experimental progress values and isolated ESENT-backed example catalogs, not actual downloads. Use `--catalog-path "<directory>"` to open a separate catalog. See [ESENT experiments](docs/experiments/esent.md) for persistence, recovery and performance results. Use the `AtomDL-screenshots` workflow artifact for a specific run.
+The screenshots include demonstration records, isolated ESENT catalogs and six real BITS scenarios using a controlled loopback HTTP server. See [BITS experiments](docs/experiments/bits.md) for measured results and limitations. Use `--catalog-path "<directory>"` to open a separate catalog. See [ESENT experiments](docs/experiments/esent.md) for persistence, recovery and performance results. Use the `AtomDL-screenshots` workflow artifact for a specific run.
 
 To capture locally:
 

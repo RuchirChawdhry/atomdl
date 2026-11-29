@@ -27,7 +27,7 @@ The frame owns controls and coordinates their layout. MFC lays out the control b
 
 ## Commands
 
-View commands toggle bars and the tree, refresh the table and toggle columns. F6 moves focus between the tree and table; Ctrl+F6 toggles the sidebar. F5 refreshes the view. Ctrl+Q exits. Add URL creates a queued catalog entry. Remove deletes selected catalog entries only. Transfer commands remain disabled. No transfer engine exists yet.
+View commands toggle bars and the tree, refresh the table and toggle columns. F6 moves focus between the tree and table; Ctrl+F6 toggles the sidebar. F5 refreshes the view. Ctrl+Q exits. Add URL creates a queued catalog entry. Remove deletes selected catalog entries only. Start selects a destination and creates a BITS job, or resumes an existing suspended job. Pause, Stop, Retry and Priority use native BITS operations. Open file and Open containing folder apply to completed records. Properties queries live job details or displays historical catalog values. Remove requires cancellation of an active job first.
 
 ## Messaging
 
@@ -43,4 +43,12 @@ The experimental UI mailslot is `\\.\mailslot\AtomDL\UI-<PID>`. Its message is a
 
 ## Scope
 
-No actual downloads, browser integration or settings backend yet. Persistent catalog operations are implemented in v0.3 Phase III. Phase IV verifies process restart, crash recovery, performance and actual external-process UI integration. The explicit catalog-path option selects an isolated catalog for tools and tests; normal startup uses LocalAppData.
+BITS HTTP/HTTPS downloads are implemented. No browser integration or settings backend yet. Persistent catalog operations are implemented in v0.3 Phase III. Phase IV verifies process restart, crash recovery, performance and actual external-process UI integration. The explicit catalog-path option selects an isolated catalog for tools and tests; normal startup uses LocalAppData.
+
+## BITS transfer architecture
+
+The BITS worker owns COM in a multithreaded apartment. Its callback object sends job notifications through a local mailslot. The storage worker creates and persists job associations through binary commands and events. The service owns networking, retries and temporary files. The storage worker owns ESENT. The main thread owns MFC. No worker accesses another worker's COM or ESENT handles.
+
+Schema version 2 adds nullable BITS GUID, native state, priority, error context and error count. The unique GUID index excludes null values. A suspended job's GUID is committed before Resume. Transferred is recorded before Complete; Completed is recorded after successful finalization. Startup reconciles catalog jobs using GUIDs and scoped job names and re-registers callbacks. Stable-order progress events update individual list cells; category or order changes use catalog snapshots. Speed is an estimate from byte and timestamp differences. The status bar aggregates visible active records.
+
+See [BITS experiments](experiments/bits.md) for the native API, evidence and limitations.
