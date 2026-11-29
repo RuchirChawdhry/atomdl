@@ -17,6 +17,7 @@ struct Component
     std::wstring role;
 };
 std::vector<Component> Discover();
+std::vector<std::wstring> Endpoints(const Component& component);
 
 class WindowProperties final
 {

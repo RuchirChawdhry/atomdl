@@ -27,6 +27,7 @@ public:
     void ApplyCatalogEvent(const ipc::CatalogEvent& event);
     void ConnectCatalog(const std::wstring& slot, bool enableBits = false);
     int AdvanceCatalogTest();
+    void PublishEndpoints();
 
 protected:
     afx_msg void OnContextMenu(CWnd* window, CPoint point);

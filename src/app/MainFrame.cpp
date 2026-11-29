@@ -791,3 +791,9 @@ void MainFrame::PublishNativeState()
         static_cast<ULONG_PTR>(downloads.ActiveCount()) : incomingActive);
     nativeProperties.Set(window, L"AtomDL.VisibleRows", downloads.GetItemCount());
 }
+
+void MainFrame::PublishEndpoints()
+{
+    nativeProperties.Set(GetSafeHwnd(), L"AtomDL.EndpointFlags",
+        1 | (storageSlot.empty() ? 0 : 2) | (bitsEnabled ? 4 : 0));
+}

@@ -69,4 +69,25 @@ std::vector<Component> Discover()
     EnumWindows(CollectTop, reinterpret_cast<LPARAM>(&components));
     return components;
 }
+
+std::vector<std::wstring> Endpoints(const Component& component)
+{
+    std::vector<std::wstring> names;
+    if (component.role != L"AtomDL.MainFrame") return names;
+    const auto flags = Read(component.window, L"AtomDL.EndpointFlags").value_or(0);
+    const std::wstring prefix = LR"(\\.\mailslot\AtomDL\)";
+    const std::wstring pid = std::to_wstring(component.process);
+    if (flags & 1) names.push_back(prefix + L"UI-" + pid);
+    if (flags & 2)
+    {
+        names.push_back(prefix + L"Storage-" + pid);
+        names.push_back(prefix + L"Catalog-" + pid);
+    }
+    if (flags & 4)
+    {
+        names.push_back(prefix + L"BITS-" + pid);
+        names.push_back(prefix + L"BITSEvents-" + pid);
+    }
+    return names;
+}
 }

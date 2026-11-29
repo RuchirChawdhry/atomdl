@@ -158,6 +158,7 @@ public:
             return FALSE;
         }
 
+        frame->PublishEndpoints();
         frame->ShowWindow(m_nCmdShow);
         frame->UpdateWindow();
         return TRUE;
