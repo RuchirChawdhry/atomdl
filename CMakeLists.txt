@@ -12,6 +12,11 @@ target_link_libraries(AtomDL PRIVATE comctl32 shell32)
 target_compile_definitions(AtomDL PRIVATE UNICODE _UNICODE)
 target_compile_options(AtomDL PRIVATE /W4 /permissive- /utf-8)
 
+option(BUILD_SCREENSHOTS "Build the native screenshot utility" ON)
+if(BUILD_SCREENSHOTS)
+    add_subdirectory(tools/screenshots)
+endif()
+
 include(CTest)
 if(BUILD_TESTING)
     add_test(NAME mfc.startup COMMAND AtomDL --smoke-test)
