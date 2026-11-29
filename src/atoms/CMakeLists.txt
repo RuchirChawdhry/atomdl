@@ -1,0 +1,6 @@
+set(CMAKE_MFC_FLAG 0)
+add_library(AtomDLAtoms STATIC Atom.cpp)
+target_include_directories(AtomDLAtoms PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+target_compile_definitions(AtomDLAtoms PUBLIC UNICODE _UNICODE)
+target_compile_options(AtomDLAtoms PRIVATE /W4 /permissive- /utf-8)
+target_link_libraries(AtomDLAtoms PUBLIC user32)
