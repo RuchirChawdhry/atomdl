@@ -159,3 +159,28 @@ void DownloadList::ToggleColumn(int column)
 {
     SetColumnWidth(column, GetColumnWidth(column) ? 0 : columnWidths[column]);
 }
+
+void DownloadList::UpdateCatalogRecord(const DownloadRecord& record)
+{
+    const auto found = std::find_if(records.begin(), records.end(), [&record](const DownloadRecord& item)
+        { return item.id == record.id; });
+    if (found == records.end()) return;
+    const bool reorder = sortColumn >= 0 && !nativeOrder &&
+        (sortColumn >= 1 && sortColumn <= 5 ?
+            found->numeric[sortColumn - 1] != record.numeric[sortColumn - 1] :
+            found->cells[sortColumn] != record.cells[sortColumn]);
+    *found = record;
+    if (reorder)
+    {
+        Refresh();
+        return;
+    }
+    LVFINDINFO info{};
+    info.flags = LVFI_PARAM;
+    info.lParam = static_cast<LPARAM>(record.id);
+    const int row = FindItem(&info);
+    if (row < 0) return;
+    for (int column = 0; column < 9; ++column)
+        if (GetItemText(row, column) != record.cells[column])
+            SetItemText(row, column, record.cells[column]);
+}

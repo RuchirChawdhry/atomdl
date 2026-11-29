@@ -22,6 +22,7 @@ public:
     bool HasProgress(std::uint32_t progress) const;
     void SetRecords(std::vector<DownloadRecord> records);
     void SetCatalog(std::vector<DownloadRecord> records);
+    void UpdateCatalogRecord(const DownloadRecord& record);
     void SortBy(int column, bool native = false);
     bool Ascending() const { return ascending; }
     void ToggleColumn(int column);

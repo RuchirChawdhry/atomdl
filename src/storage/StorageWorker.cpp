@@ -135,8 +135,11 @@ void ApplyBits(DownloadStore& store, const ipc::BitsEvent& event)
     if (event.type == ipc::BitsEventType::Associated ||
         (event.type == ipc::BitsEventType::Reconnected && event.state == BG_JOB_STATE_SUSPENDED &&
          previousStatus == DownloadStatus::Queued)) record.status = DownloadStatus::Queued;
-    record.dateModified = Now();
-    store.Update(record);
+    if (record != *existing)
+    {
+        record.dateModified = Now();
+        store.Update(record);
+    }
     // Resume only after the suspended job's GUID is durably committed.
     if (event.type == ipc::BitsEventType::Associated ||
         (event.type == ipc::BitsEventType::Reconnected && event.state == BG_JOB_STATE_SUSPENDED &&
@@ -256,8 +259,29 @@ void StorageWorker::Run(const DatabasePaths& paths, std::promise<void> ready)
                 {
                     try
                     {
-                        ApplyBits(store, ipc::DecodeBitsEvent(bitsEvents.Take()));
-                        if (!output.empty()) Publish(store, output, query);
+                        const ipc::BitsEvent event = ipc::DecodeBitsEvent(bitsEvents.Take());
+                        const auto before = store.Get(event.id);
+                        ApplyBits(store, event);
+                        const auto after = store.Get(event.id);
+                        if (!output.empty() && before != after)
+                        {
+                            const bool stableOrder = before && after &&
+                                (query.order != ipc::CatalogOrder::TotalBytes || before->totalBytes == after->totalBytes) &&
+                                (query.order != ipc::CatalogOrder::DownloadedBytes || before->downloadedBytes == after->downloadedBytes);
+                            if (stableOrder && before->status == after->status)
+                            {
+                                if (query.status == 0 || query.status == static_cast<std::uint8_t>(after->status))
+                                {
+                                    ipc::CatalogEvent changed;
+                                    changed.type = ipc::CatalogEventType::Changed;
+                                    changed.query = query;
+                                    changed.record = *after;
+                                    ipc::Send(output.c_str(), ipc::Encode(changed));
+                                }
+                            }
+                            else
+                                Publish(store, output, query);
+                        }
                     }
                     catch (const std::exception& error) { OutputDebugStringA(error.what()); }
                     bitsEvents.Arm();

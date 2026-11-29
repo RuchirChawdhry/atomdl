@@ -202,6 +202,7 @@ Datagram Encode(const CatalogEvent& event)
     switch (event.type)
     {
     case CatalogEventType::Begin: writer.Put(event.total); writer.Put(event.active); break;
+    case CatalogEventType::Changed:
     case CatalogEventType::Record: writer.Record(event.record); break;
     case CatalogEventType::End: break;
     case CatalogEventType::Error: writer.Text(event.error); break;
@@ -218,6 +219,7 @@ CatalogEvent DecodeEvent(std::span<const std::byte> bytes)
     switch (event.type)
     {
     case CatalogEventType::Begin: event.total = reader.Get<std::uint32_t>(); event.active = reader.Get<std::uint32_t>(); break;
+    case CatalogEventType::Changed:
     case CatalogEventType::Record: event.record = reader.Record(); break;
     case CatalogEventType::End: break;
     case CatalogEventType::Error: event.error = reader.Text(); break;

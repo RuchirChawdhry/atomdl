@@ -418,6 +418,10 @@ void MainFrame::ApplyCatalogEvent(const ipc::CatalogEvent& event)
             incomingRecords.insert_or_assign(event.record.id, event.record);
         }
         break;
+    case ipc::CatalogEventType::Changed:
+        catalogRecords.insert_or_assign(event.record.id, event.record);
+        downloads.UpdateCatalogRecord(DisplayRecord(event.record));
+        break;
     case ipc::CatalogEventType::End:
         if (receivingCatalog)
         {
