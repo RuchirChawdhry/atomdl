@@ -78,19 +78,49 @@ public:
             return FALSE;
         }
 
-        if (command.IsEmpty())
+        catalogTest = command == L"--catalog-test";
+        if (command.IsEmpty() || catalogTest)
         {
             try
             {
+                std::filesystem::path root = DatabasePaths::ApplicationRoot();
+                if (catalogTest)
+                {
+                    root = std::filesystem::temp_directory_path() /
+                        (L"AtomDL-catalog-ui-" + std::to_wstring(GetCurrentProcessId()) +
+                         L"-" + std::to_wstring(GetTickCount64()));
+                    testRoot = root;
+                    const DatabasePaths paths = DatabasePaths::Create(root);
+                    storage::StorageWorker seed(paths);
+                    ipc::StorageCommand insert;
+                    insert.operation = ipc::StorageOp::Insert;
+                    insert.record.filename = L"seed.zip";
+                    insert.record.url = L"https://example.com/seed.zip";
+                    insert.record.dateAdded = 10;
+                    insert.record.dateModified = 10;
+                    ipc::Send(seed.Slot().c_str(), ipc::Encode(insert));
+                    insert.record.filename = L"finished.zip";
+                    insert.record.url = L"https://example.com/finished.zip";
+                    insert.record.status = DownloadStatus::Completed;
+                    insert.record.totalBytes = 200;
+                    insert.record.downloadedBytes = 200;
+                    insert.record.dateAdded = 20;
+                    insert.record.dateModified = 20;
+                    ipc::Send(seed.Slot().c_str(), ipc::Encode(insert));
+                    seed.Stop();
+                }
                 catalog.Open(ipc::CatalogSlot().c_str());
                 worker = std::make_unique<storage::StorageWorker>(
-                    DatabasePaths::Create(DatabasePaths::ApplicationRoot()), ipc::CatalogSlot());
+                    DatabasePaths::Create(root), ipc::CatalogSlot());
                 frame->ConnectCatalog(worker->Slot());
             }
             catch (const std::exception& error)
             {
                 const CStringA detail(error.what());
-                AfxMessageBox(CString(detail), MB_OK | MB_ICONERROR);
+                if (!catalogTest)
+                    AfxMessageBox(CString(detail), MB_OK | MB_ICONERROR);
+                else
+                    OutputDebugStringA(error.what());
                 exitCode = 1;
                 frame->DestroyWindow();
                 return FALSE;
@@ -185,8 +215,21 @@ public:
                 try
                 {
                     const ipc::CatalogEvent event = ipc::DecodeEvent(catalog.Take());
-                    static_cast<MainFrame*>(m_pMainWnd)->ApplyCatalogEvent(event);
+                    MainFrame* frame = static_cast<MainFrame*>(m_pMainWnd);
+                    frame->ApplyCatalogEvent(event);
                     catalog.Arm();
+                    idle = TRUE;
+                    idleCount = 0;
+                    if (catalogTest)
+                    {
+                        const int result = event.type == ipc::CatalogEventType::Error ? -1 :
+                            event.type == ipc::CatalogEventType::End ? frame->AdvanceCatalogTest() : 0;
+                        if (result != 0)
+                        {
+                            exitCode = result == 1 ? 0 : 1;
+                            frame->DestroyWindow();
+                        }
+                    }
                 }
                 catch (const std::exception& error)
                 {
@@ -234,6 +277,11 @@ public:
     int ExitInstance() override
     {
         worker.reset();
+        if (!testRoot.empty())
+        {
+            std::error_code error;
+            std::filesystem::remove_all(testRoot, error);
+        }
         CWinApp::ExitInstance();
         return exitCode;
     }
@@ -241,6 +289,8 @@ public:
 private:
     int exitCode = 0;
     bool loopTest = false;
+    bool catalogTest = false;
+    std::filesystem::path testRoot;
     std::wstring slotName;
     UiMailbox mailbox;
     ipc::DatagramMailbox catalog;

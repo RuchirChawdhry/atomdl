@@ -22,6 +22,7 @@ public:
     bool TestInterface();
     void ApplyCatalogEvent(const ipc::CatalogEvent& event);
     void ConnectCatalog(const std::wstring& slot);
+    int AdvanceCatalogTest();
 
 protected:
     afx_msg void OnContextMenu(CWnd* window, CPoint point);
@@ -31,6 +32,8 @@ protected:
     afx_msg void OnUpdateBar(CCmdUI* command);
     afx_msg void OnRefresh();
     afx_msg void OnColumns();
+    afx_msg void OnAddUrl();
+    afx_msg void OnRemove();
     afx_msg void OnUpdateBackend(CCmdUI* command);
     afx_msg void OnQuit();
     afx_msg void OnAbout();
@@ -38,6 +41,8 @@ protected:
     DECLARE_MESSAGE_MAP()
 
 private:
+    void InsertCatalogRecord(const storage::DownloadRecord& record);
+    int catalogTestStage = 0;
     void RequestCatalog();
     void SendStorage(const ipc::StorageCommand& command);
     std::wstring storageSlot;

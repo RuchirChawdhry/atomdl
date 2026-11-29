@@ -1,6 +1,7 @@
 #include "MainFrame.h"
 #include "../ui/DemoRecords.h"
 #include "../ui/CatalogDisplay.h"
+#include "../ui/AddUrlDialog.h"
 #include "../../resources/resource.h"
 #include <algorithm>
 #include <uxtheme.h>
@@ -11,6 +12,8 @@ BEGIN_MESSAGE_MAP(MainFrame, CFrameWnd)
     ON_UPDATE_COMMAND_UI_RANGE(ID_VIEW_DOWNLOAD_TOOLBAR, ID_VIEW_CATEGORIES, &MainFrame::OnUpdateBar)
     ON_COMMAND(ID_VIEW_REFRESH, &MainFrame::OnRefresh)
     ON_COMMAND(ID_VIEW_COLUMNS, &MainFrame::OnColumns)
+    ON_COMMAND(ID_ADD_URL, &MainFrame::OnAddUrl)
+    ON_COMMAND(ID_DOWNLOAD_REMOVE, &MainFrame::OnRemove)
     ON_UPDATE_COMMAND_UI_RANGE(ID_ADD_URL, ID_DOWNLOAD_FOLDER, &MainFrame::OnUpdateBackend)
     ON_UPDATE_COMMAND_UI(ID_TOOLS_SETTINGS, &MainFrame::OnUpdateBackend)
     ON_WM_CONTEXTMENU()
@@ -179,7 +182,7 @@ void MainFrame::OnContextMenu(CWnd* window, CPoint point)
     popup.AppendMenu(MF_STRING | MF_GRAYED, ID_DOWNLOAD_STOP, L"Stop");
     popup.AppendMenu(MF_STRING | MF_GRAYED, ID_DOWNLOAD_RETRY, L"Retry");
     popup.AppendMenu(MF_SEPARATOR);
-    popup.AppendMenu(MF_STRING | MF_GRAYED, ID_DOWNLOAD_REMOVE, L"Remove");
+    popup.AppendMenu(MF_STRING | (storageSlot.empty() ? MF_GRAYED : MF_ENABLED), ID_DOWNLOAD_REMOVE, L"Remove");
     popup.AppendMenu(MF_STRING | MF_GRAYED, ID_DOWNLOAD_OPEN, L"Open file");
     popup.AppendMenu(MF_STRING | MF_GRAYED, ID_DOWNLOAD_FOLDER, L"Open containing folder");
     popup.TrackPopupMenu(TPM_LEFTALIGN | TPM_RIGHTBUTTON, point.x, point.y, this);
@@ -271,7 +274,44 @@ void MainFrame::OnColumns()
 
 void MainFrame::OnUpdateBackend(CCmdUI* command)
 {
-    command->Enable(FALSE);
+    const bool connected = !storageSlot.empty();
+    command->Enable(connected && (command->m_nID == ID_ADD_URL ||
+        (command->m_nID == ID_DOWNLOAD_REMOVE && downloads.GetSelectedCount() != 0)));
+}
+
+void MainFrame::InsertCatalogRecord(const storage::DownloadRecord& record)
+{
+    ipc::StorageCommand command;
+    command.operation = ipc::StorageOp::Insert;
+    command.record = record;
+    SendStorage(command);
+}
+
+void MainFrame::OnAddUrl()
+{
+    if (storageSlot.empty())
+        return;
+    AddUrlDialog dialog(this);
+    if (dialog.DoModal() == IDOK)
+        InsertCatalogRecord(dialog.Record());
+}
+
+void MainFrame::OnRemove()
+{
+    if (storageSlot.empty())
+        return;
+    std::vector<std::int32_t> ids;
+    POSITION position = downloads.GetFirstSelectedItemPosition();
+    while (position)
+        ids.push_back(static_cast<std::int32_t>(downloads.GetItemData(
+            downloads.GetNextSelectedItem(position))));
+    for (const std::int32_t id : ids)
+    {
+        ipc::StorageCommand command;
+        command.operation = ipc::StorageOp::Delete;
+        command.id = id;
+        SendStorage(command);
+    }
 }
 
 bool MainFrame::TestInterface()
@@ -380,5 +420,70 @@ void MainFrame::ApplyCatalogEvent(const ipc::CatalogEvent& event)
         }
         break;
     default: break;
+    }
+}
+
+int MainFrame::AdvanceCatalogTest()
+{
+    const int count = downloads.GetItemCount();
+    const HTREEITEM root = categories.GetRootItem();
+    const HTREEITEM queued = categories.GetChildItem(root);
+    switch (catalogTestStage++)
+    {
+    case 0:
+    {
+        if (count != 2 || downloads.GetItemText(0, 0) != L"seed.zip" ||
+            downloads.GetItemText(1, 0) != L"finished.zip")
+            return -1;
+        const std::optional<storage::DownloadRecord> record =
+            CatalogRecordFromUrl(L"https://example.com/path/new.zip?token=123");
+        if (!record || record->filename != L"new.zip" || record->totalBytes ||
+            CatalogRecordFromUrl(L"ftp://example.com/file").has_value())
+            return -1;
+        InsertCatalogRecord(*record);
+        return 0;
+    }
+    case 1:
+        if (count != 3 || downloads.GetItemText(2, 0) != L"new.zip" ||
+            downloads.GetItemData(2) != 3)
+            return -1;
+        categories.SelectItem(queued);
+        return 0;
+    case 2:
+    {
+        if (count != 2 || downloads.GetItemData(0) != 1 || downloads.GetItemData(1) != 3)
+            return -1;
+        NMLISTVIEW change{};
+        change.iSubItem = 7;
+        LRESULT result = 0;
+        OnColumnClick(&change.hdr, &result);
+        return 0;
+    }
+    case 3:
+    {
+        if (count != 2 || downloads.GetItemData(0) != 1 || downloads.GetItemData(1) != 3)
+            return -1;
+        NMLISTVIEW change{};
+        change.iSubItem = 7;
+        LRESULT result = 0;
+        OnColumnClick(&change.hdr, &result);
+        return 0;
+    }
+    case 4:
+        if (count != 2 || downloads.GetItemData(0) != 3 || downloads.GetItemData(1) != 1)
+            return -1;
+        downloads.SetItemState(0, LVIS_SELECTED, LVIS_SELECTED);
+        OnRemove();
+        return 0;
+    case 5:
+        if (count != 1 || downloads.GetItemData(0) != 1)
+            return -1;
+        categories.SelectItem(root);
+        return 0;
+    case 6:
+        return count == 2 && downloads.GetItemData(0) == 2 &&
+            downloads.GetItemData(1) == 1 ? 1 : -1;
+    default:
+        return -1;
     }
 }
