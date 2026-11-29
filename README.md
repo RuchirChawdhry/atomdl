@@ -38,3 +38,7 @@ cmake --build --preset release --target AtomDL captureScreenshots
 ```
 
 See [native interface architecture](docs/native-interface.md) for module ownership and the experimental UI protocol, and [native UI review](docs/native-ui-review.md) for the v0.2.1 visual corrections.
+
+## Atom Inspector
+
+Run `AtomInspector.exe` alongside AtomDL to inspect native HWND identities, atom-keyed UI state and mailslot endpoint names. Use Refresh to discover current components, or Resolve to look up a global string atom by name or hexadecimal ID. This tool is read-only. See [atom experiments](docs/experiments/atoms.md).
