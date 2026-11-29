@@ -20,6 +20,12 @@ struct DownloadRecord
     std::int64_t dateModified = 0;
     std::optional<std::int32_t> errorCode;
 
+    std::optional<GUID> bitsJobId;
+    std::optional<std::int32_t> bitsState;
+    std::optional<std::uint8_t> bitsPriority;
+    std::optional<std::int32_t> bitsErrorContext;
+    std::optional<std::int32_t> bitsErrorCount;
+
     bool operator==(const DownloadRecord&) const = default;
 };
 }

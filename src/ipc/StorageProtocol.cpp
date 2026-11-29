@@ -49,6 +49,11 @@ public:
         Optional(record.dateCompleted);
         Put(record.dateModified);
         Optional(record.errorCode);
+        Optional(record.bitsJobId);
+        Optional(record.bitsState);
+        Optional(record.bitsPriority);
+        Optional(record.bitsErrorContext);
+        Optional(record.bitsErrorCount);
     }
 
     void Query(const CatalogQuery& query)
@@ -109,6 +114,11 @@ public:
         record.dateCompleted = Optional<std::int64_t>();
         record.dateModified = Get<std::int64_t>();
         record.errorCode = Optional<std::int32_t>();
+        record.bitsJobId = Optional<GUID>();
+        record.bitsState = Optional<std::int32_t>();
+        record.bitsPriority = Optional<std::uint8_t>();
+        record.bitsErrorContext = Optional<std::int32_t>();
+        record.bitsErrorCount = Optional<std::int32_t>();
         return record;
     }
 

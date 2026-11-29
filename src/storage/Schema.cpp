@@ -29,6 +29,18 @@ void EnsureIndex(JET_SESID session, JET_TABLEID table, const char* name,
     CheckJet(JetSetCurrentIndexA(session, table, nullptr), "Reset index");
 }
 
+void EnsureColumn(JET_SESID session, JET_TABLEID table, const char* name, JET_COLTYP type)
+{
+    JET_COLUMNDEF definition{};
+    definition.cbStruct = sizeof(definition);
+    const JET_ERR result = JetGetTableColumnInfoA(session, table, name, &definition,
+        sizeof(definition), JET_ColInfo);
+    if (result == JET_errColumnNotFound)
+        AddColumn(session, table, name, type);
+    else
+        CheckJet(result, name);
+}
+
 void EnsureDownloads(JET_SESID session, JET_DBID database)
 {
     JET_TABLEID table = JET_tableidNil;
@@ -51,6 +63,12 @@ void EnsureDownloads(JET_SESID session, JET_DBID database)
     }
     else
         CheckJet(result, "Open Downloads");
+    EnsureColumn(session, table, "BitsJobId", JET_coltypGUID);
+    EnsureColumn(session, table, "BitsState", JET_coltypLong);
+    EnsureColumn(session, table, "BitsPriority", JET_coltypUnsignedByte);
+    EnsureColumn(session, table, "BitsErrorContext", JET_coltypLong);
+    EnsureColumn(session, table, "BitsErrorCount", JET_coltypLong);
+    constexpr char bitsId[] = "+BitsJobId\0";
     constexpr char primary[] = "+Id\0";
     constexpr char status[] = "+Status\0+Id\0";
     constexpr char date[] = "+DateAdded\0+Id\0";
@@ -61,6 +79,7 @@ void EnsureDownloads(JET_SESID session, JET_DBID database)
     EnsureIndex(session, table, "ByDateAdded", date, sizeof(date), 0);
     EnsureIndex(session, table, "BySize", size, sizeof(size), 0);
     EnsureIndex(session, table, "ByDownloaded", downloaded, sizeof(downloaded), 0);
+    EnsureIndex(session, table, "ByBitsJobId", bitsId, sizeof(bitsId), JET_bitIndexUnique | JET_bitIndexIgnoreNull);
     CheckJet(JetCloseTable(session, table), "Close Downloads");
 }
 
@@ -78,7 +97,7 @@ void EnsureMetadata(JET_SESID session, JET_DBID database)
         CheckJet(JetCreateIndexA(session, table, "Primary", JET_bitIndexPrimary | JET_bitIndexUnique,
                                  indexKey, sizeof(indexKey), 0), "Metadata Primary");
         constexpr wchar_t versionKey[] = L"SchemaVersion";
-        constexpr wchar_t version[] = L"1";
+        constexpr wchar_t version[] = L"2";
         CheckJet(JetPrepareUpdate(session, table, JET_prepInsert), "Prepare schema version");
         CheckJet(JetSetColumn(session, table, key, versionKey,
                               sizeof(versionKey) - sizeof(wchar_t), 0, nullptr), "Set metadata key");
@@ -87,7 +106,29 @@ void EnsureMetadata(JET_SESID session, JET_DBID database)
         CheckJet(JetUpdate(session, table, nullptr, 0, nullptr), "Insert schema version");
     }
     else
+    {
         CheckJet(result, "Open Metadata");
+        JET_COLUMNDEF key{}, value{};
+        key.cbStruct = sizeof(key);
+        value.cbStruct = sizeof(value);
+        CheckJet(JetGetTableColumnInfoA(session, table, "Key", &key, sizeof(key), JET_ColInfo), "Metadata key");
+        CheckJet(JetGetTableColumnInfoA(session, table, "Value", &value, sizeof(value), JET_ColInfo), "Metadata value");
+        constexpr wchar_t schemaKey[] = L"SchemaVersion";
+        CheckJet(JetMakeKey(session, table, schemaKey, sizeof(schemaKey) - sizeof(wchar_t), JET_bitNewKey), "Schema key");
+        CheckJet(JetSeek(session, table, JET_bitSeekEQ), "Find schema version");
+        wchar_t current[8]{};
+        unsigned long bytes = 0;
+        CheckJet(JetRetrieveColumn(session, table, value.columnid, current, sizeof(current), &bytes, 0, nullptr), "Read schema version");
+        if (bytes != sizeof(wchar_t) || (current[0] != L'1' && current[0] != L'2'))
+            throw std::runtime_error("Unsupported schema version");
+        if (current[0] == L'1')
+        {
+            constexpr wchar_t next[] = L"2";
+            CheckJet(JetPrepareUpdate(session, table, JET_prepReplace), "Prepare schema migration");
+            CheckJet(JetSetColumn(session, table, value.columnid, next, sizeof(wchar_t), 0, nullptr), "Set schema version 2");
+            CheckJet(JetUpdate(session, table, nullptr, 0, nullptr), "Migrate schema version");
+        }
+    }
     CheckJet(JetCloseTable(session, table), "Close Metadata");
 }
 }

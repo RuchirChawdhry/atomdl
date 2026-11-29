@@ -9,7 +9,8 @@ DownloadStore::DownloadStore(EsentDatabase& database) : session(database.Session
     CheckJet(JetOpenTableA(session, database.Handle(), "Downloads", nullptr, 0, 0, &table),
              "Open Downloads");
     const char* names[] = {"Id", "Url", "Filename", "DestinationPath", "Status", "TotalBytes",
-        "DownloadedBytes", "DateAdded", "DateStarted", "DateCompleted", "DateModified", "ErrorCode"};
+        "DownloadedBytes", "DateAdded", "DateStarted", "DateCompleted", "DateModified", "ErrorCode",
+        "BitsJobId", "BitsState", "BitsPriority", "BitsErrorContext", "BitsErrorCount"};
     try
     {
         for (std::size_t index = 0; index < columns.size(); ++index)
@@ -68,6 +69,11 @@ void DownloadStore::WriteFields(const DownloadRecord& record)
     SetOptional(DateCompleted, record.dateCompleted);
     Set(DateModified, record.dateModified);
     SetOptional(ErrorCode, record.errorCode);
+    SetOptional(BitsJobId, record.bitsJobId);
+    SetOptional(BitsState, record.bitsState);
+    SetOptional(BitsPriority, record.bitsPriority);
+    SetOptional(BitsErrorContext, record.bitsErrorContext);
+    SetOptional(BitsErrorCount, record.bitsErrorCount);
 }
 
 std::int32_t DownloadStore::Insert(const DownloadRecord& record)
@@ -154,6 +160,11 @@ DownloadRecord DownloadStore::Read()
     record.dateCompleted = ReadOptional<std::int64_t>(DateCompleted);
     record.dateModified = ReadValue<std::int64_t>(DateModified);
     record.errorCode = ReadOptional<std::int32_t>(ErrorCode);
+    record.bitsJobId = ReadOptional<GUID>(BitsJobId);
+    record.bitsState = ReadOptional<std::int32_t>(BitsState);
+    record.bitsPriority = ReadOptional<std::uint8_t>(BitsPriority);
+    record.bitsErrorContext = ReadOptional<std::int32_t>(BitsErrorContext);
+    record.bitsErrorCount = ReadOptional<std::int32_t>(BitsErrorCount);
     return record;
 }
 
@@ -166,6 +177,23 @@ std::optional<DownloadRecord> DownloadStore::Get(std::int32_t id)
     transaction.Commit();
     return record;
 }
+std::optional<DownloadRecord> DownloadStore::GetByBitsId(const GUID& id)
+{
+    StorageTransaction transaction(session);
+    CheckJet(JetSetCurrentIndexA(session, table, "ByBitsJobId"), "Select BITS GUID index");
+    CheckJet(JetMakeKey(session, table, &id, sizeof(id), JET_bitNewKey), "BITS GUID key");
+    const JET_ERR result = JetSeek(session, table, JET_bitSeekEQ);
+    std::optional<DownloadRecord> record;
+    if (result != JET_errRecordNotFound)
+    {
+        CheckJet(result, "Seek BITS GUID");
+        record = Read();
+    }
+    CheckJet(JetSetCurrentIndexA(session, table, nullptr), "Reset primary index");
+    transaction.Commit();
+    return record;
+}
+
 std::vector<DownloadRecord> DownloadStore::ReadAll(JET_ERR position, long direction)
 {
     std::vector<DownloadRecord> records;
