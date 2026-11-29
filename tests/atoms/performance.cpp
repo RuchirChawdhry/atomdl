@@ -133,6 +133,35 @@ void Interning()
     for (ATOM id : ids) DeleteAtom(id);
     Baseline(false, 4000);
 }
+void Properties()
+{
+    HWND window = CreateWindowExW(0, L"STATIC", L"AtomDL property benchmark",
+        WS_OVERLAPPEDWINDOW, 0, 0, 100, 100, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
+    Require(window != nullptr, "Window");
+    atoms::Atom key(atoms::Scope::Global, L"AtomDL.Benchmark.Property");
+    const HANDLE value = reinterpret_cast<HANDLE>(42);
+    Require(SetPropW(window, key.Key(), value), "SetProp");
+    SetWindowLongPtrW(window, GWLP_USERDATA, 42);
+    constexpr unsigned count = 200000;
+    auto start = Clock::now();
+    for (unsigned i = 0; i < count; ++i)
+        Require(GetPropW(window, key.Key()) == value, "Atom property");
+    Rate("getprop_atom", count, start);
+    start = Clock::now();
+    for (unsigned i = 0; i < count; ++i)
+        Require(GetPropW(window, L"AtomDL.Benchmark.Property") == value, "String property");
+    Rate("getprop_string", count, start);
+    start = Clock::now();
+    for (unsigned i = 0; i < count; ++i)
+        Require(GetWindowLongPtrW(window, GWLP_USERDATA) == 42, "Window userdata");
+    Rate("getwindowlongptr", count, start);
+    volatile ULONG_PTR member = 42;
+    start = Clock::now();
+    for (unsigned i = 0; i < count; ++i) Require(member == 42, "Member");
+    Rate("direct_volatile_member", count, start);
+    RemovePropW(window, key.Key());
+    DestroyWindow(window);
+}
 int wmain(int argc, wchar_t** argv)
 {
     try
@@ -151,6 +180,7 @@ int wmain(int argc, wchar_t** argv)
             Baseline(false, 8000);
         }
         else if (mode == L"interning") Interning();
+        else if (mode == L"properties") Properties();
         else throw std::runtime_error("Unknown mode");
         return 0;
     }
