@@ -1,3 +1,4 @@
+#include "../fixtures/HttpServer.h"
 #include <windows.h>
 #include <commctrl.h>
 #include <gdiplus.h>
@@ -8,6 +9,9 @@
 #include <string>
 #include "../../resources/resource.h"
 #include "DownloadStore.h"
+#include "BitsWorker.h"
+#include "BitsJob.h"
+#include <memory>
 
 namespace
 {
@@ -60,9 +64,9 @@ HWND WaitForWindow(DWORD processId)
     throw std::runtime_error("AtomDL window did not appear");
 }
 
-HWND WaitForDialog(DWORD processId)
+HWND WaitForDialog(DWORD processId, const wchar_t* title = L"Add URL")
 {
-    WindowSearch search{processId, nullptr, L"Add URL"};
+    WindowSearch search{processId, nullptr, title};
     for (int attempt = 0; attempt < 100; ++attempt)
     {
         EnumWindows(FindWindowForProcess, reinterpret_cast<LPARAM>(&search));
@@ -70,7 +74,7 @@ HWND WaitForDialog(DWORD processId)
             return search.window;
         Sleep(50);
     }
-    throw std::runtime_error("Add URL dialog did not appear");
+    throw std::runtime_error("Native dialog did not appear");
 }
 
 void SeedCatalog(const std::filesystem::path& root, bool populated)
@@ -101,6 +105,23 @@ void SeedCatalog(const std::filesystem::path& root, bool populated)
         }
     }
     database.Close();
+}
+
+storage::DownloadRecord SeedBits(const std::filesystem::path& root, HttpServer& server, bool fail)
+{
+    EsentDatabase database(DatabasePaths::Create(root));
+    storage::DownloadRecord record;
+    record.filename = fail ? L"missing.bin" : L"windows-sdk.bin";
+    record.url = server.Url(fail ? L"/missing" : L"/payload.bin");
+    record.destinationPath = (root / record.filename).wstring();
+    record.dateAdded = 134405280000000000LL;
+    record.dateModified = record.dateAdded;
+    {
+        storage::DownloadStore store(database);
+        record.id = store.Insert(record);
+    }
+    database.Close();
+    return record;
 }
 
 void SendProgress(HANDLE sender, std::uint32_t value)
@@ -220,6 +241,104 @@ void CaptureMenu(HWND window, const std::filesystem::path& dir,
     PostMessageW(window, WM_SYSCOMMAND, SC_KEYMENU, mnemonic);
     WaitForMenu(window, true);
     CaptureState(window, dir, file, true);
+}
+
+class RemoteRow final
+{
+public:
+    RemoteRow(HANDLE process, HWND list) : process(process), list(list)
+    {
+        memory = VirtualAllocEx(process, nullptr, sizeof(LVITEMW) + 2048,
+            MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+        Require(memory != nullptr, "Remote list buffer");
+    }
+    ~RemoteRow() { VirtualFreeEx(process, memory, 0, MEM_RELEASE); }
+    std::wstring Text(int column)
+    {
+        LVITEMW item{};
+        item.iSubItem = column;
+        item.cchTextMax = 1024;
+        item.pszText = reinterpret_cast<wchar_t*>(static_cast<std::byte*>(memory) + sizeof(LVITEMW));
+        Require(WriteProcessMemory(process, memory, &item, sizeof(item), nullptr), "Write native item");
+        DWORD_PTR result = 0;
+        Require(SendMessageTimeoutW(list, LVM_GETITEMTEXTW, 0, reinterpret_cast<LPARAM>(memory),
+            SMTO_ABORTIFHUNG, 1000, &result), "Read native item");
+        wchar_t text[1024]{};
+        Require(ReadProcessMemory(process, item.pszText, text, sizeof(text), nullptr), "Read native text");
+        return std::wstring(text, static_cast<std::size_t>(result));
+    }
+    void Wait(const wchar_t* state)
+    {
+        for (int attempt = 0; attempt < 200; ++attempt)
+        {
+            if (Text(6) == state) return;
+            Sleep(50);
+        }
+        throw std::runtime_error("Native BITS state did not appear");
+    }
+    void Select()
+    {
+        LVITEMW item{};
+        item.state = LVIS_SELECTED | LVIS_FOCUSED;
+        item.stateMask = LVIS_SELECTED | LVIS_FOCUSED;
+        Require(WriteProcessMemory(process, memory, &item, sizeof(item), nullptr), "Write selection");
+        Require(SendMessageW(list, LVM_SETITEMSTATE, 0, reinterpret_cast<LPARAM>(memory)), "Select row");
+    }
+private:
+    HANDLE process;
+    HWND list;
+    void* memory = nullptr;
+};
+
+void CaptureBits(HWND window, HANDLE process, int scenario, const std::filesystem::path& dir,
+                 const storage::DownloadRecord& record)
+{
+    const wchar_t* names[] = {L"20-bits-downloading.png", L"21-bits-paused.png",
+        L"22-bits-completed.png", L"23-bits-failed.png", L"24-bits-properties.png",
+        L"25-bits-cancelled.png"};
+    const wchar_t* file = names[scenario - 20];
+    HWND table = GetDlgItem(window, IDC_DOWNLOADS);
+    WaitForRows(table, 1);
+    RemoteRow row(process, table);
+    const std::wstring slot = LR"(\\.\mailslot\AtomDL\Storage-)" + std::to_wstring(GetProcessId(process));
+    ipc::StorageCommand command;
+    command.operation = ipc::StorageOp::StartBits;
+    command.record = record;
+    ipc::Send(slot.c_str(), ipc::Encode(command));
+    if (scenario == 22)
+        row.Wait(L"Completed");
+    else if (scenario == 23)
+        row.Wait(L"Failed");
+    else
+    {
+        row.Wait(L"Downloading");
+        for (int attempt = 0; attempt < 100 && (row.Text(3) == L"--" || row.Text(3) == L"0%"); ++attempt)
+            Sleep(50);
+        row.Select();
+        if (scenario == 21 || scenario == 24)
+        {
+            command.operation = ipc::StorageOp::SuspendBits;
+            command.id = record.id;
+            ipc::Send(slot.c_str(), ipc::Encode(command));
+            row.Wait(L"Paused");
+        }
+        if (scenario == 25)
+        {
+            command.operation = ipc::StorageOp::CancelBits;
+            command.id = record.id;
+            ipc::Send(slot.c_str(), ipc::Encode(command));
+            row.Wait(L"Cancelled");
+        }
+        if (scenario == 24)
+        {
+            PostMessageW(window, WM_COMMAND, ID_DOWNLOAD_PROPERTIES, 0);
+            HWND dialog = WaitForDialog(GetProcessId(process), L"Download properties");
+            CaptureState(dialog, dir, file);
+            PostMessageW(dialog, WM_COMMAND, IDOK, 0);
+            return;
+        }
+    }
+    CaptureState(window, dir, file);
 }
 
 void CaptureScenario(HWND window, HANDLE sender, int scenario,
@@ -348,12 +467,12 @@ int wmain(int argc, wchar_t** argv)
 {
     if (argc != 4)
     {
-        std::cerr << "Usage: captureScreenshots <AtomDL.exe> <output-directory> <scenario 1-19>\n";
+        std::cerr << "Usage: captureScreenshots <AtomDL.exe> <output-directory> <scenario 1-25>\n";
         return 1;
     }
 
     const int scenario = _wtoi(argv[3]);
-    if (scenario < 1 || scenario > 19)
+    if (scenario < 1 || scenario > 25)
         return 1;
 
     PROCESS_INFORMATION process{};
@@ -362,6 +481,8 @@ int wmain(int argc, wchar_t** argv)
     HWND window = nullptr;
     int exitCode = 1;
     std::filesystem::path catalogRoot;
+    std::unique_ptr<HttpServer> server;
+    storage::DownloadRecord bitsRecord;
     try
     {
         std::filesystem::create_directories(argv[2]);
@@ -379,7 +500,13 @@ int wmain(int argc, wchar_t** argv)
             catalogRoot = std::filesystem::temp_directory_path() /
                 (L"AtomDL-screenshot-" + std::to_wstring(GetCurrentProcessId()) +
                  L"-" + std::to_wstring(GetTickCount64()));
-            SeedCatalog(catalogRoot, scenario != 14);
+            if (scenario >= 20)
+            {
+                server = std::make_unique<HttpServer>(16 * 1024 * 1024, scenario == 22 ? 0 : 25);
+                bitsRecord = SeedBits(catalogRoot, *server, scenario == 23);
+            }
+            else
+                SeedCatalog(catalogRoot, scenario != 14);
             command += L" --catalog-path \"" + catalogRoot.wstring() + L"\"";
         }
         Require(CreateProcessW(argv[1], command.data(), nullptr, nullptr, FALSE, 0,
@@ -395,7 +522,10 @@ int wmain(int argc, wchar_t** argv)
             Require(sender != INVALID_HANDLE_VALUE, "Open UI mailslot");
         }
 
-        CaptureScenario(window, sender, scenario, argv[2]);
+        if (scenario >= 20)
+            CaptureBits(window, process.hProcess, scenario, argv[2], bitsRecord);
+        else
+            CaptureScenario(window, sender, scenario, argv[2]);
         exitCode = 0;
     }
     catch (const std::exception& error)
@@ -419,6 +549,18 @@ int wmain(int argc, wchar_t** argv)
         }
         CloseHandle(process.hThread);
         CloseHandle(process.hProcess);
+    }
+    if (server)
+    {
+        try
+        {
+            bits::Manager manager;
+            const std::wstring name = L"AtomDL " + bits::CatalogScope(catalogRoot) + L" " + std::to_wstring(bitsRecord.id);
+            for (bits::Job& job : bits::Job::Enumerate(manager))
+                if (job.Name() == name) job.Cancel();
+        }
+        catch (const std::exception& error) { std::cerr << "BITS screenshot cleanup: " << error.what() << '\\n'; }
+        server.reset();
     }
     if (!catalogRoot.empty())
     {

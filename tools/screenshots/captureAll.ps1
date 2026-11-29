@@ -10,13 +10,13 @@ $Capture = [IO.Path]::GetFullPath($Capture)
 $OutputDirectory = [IO.Path]::GetFullPath($OutputDirectory)
 New-Item -ItemType Directory -Force -Path $OutputDirectory | Out-Null
 
-foreach ($scenario in 1..19) {
+foreach ($scenario in 1..25) {
     $prefix = '{0:00}-' -f $scenario
     Get-ChildItem -Path $OutputDirectory -Filter "$prefix*.png" | Remove-Item -Force
     try {
         $arguments = '"{0}" "{1}" {2}' -f $Executable, $OutputDirectory, $scenario
         $process = Start-Process -FilePath $Capture -ArgumentList $arguments -NoNewWindow -PassThru
-        if (-not $process.WaitForExit(25000)) {
+        if (-not $process.WaitForExit(35000)) {
             & taskkill.exe /PID $process.Id /T /F
             Write-Warning "Screenshot $scenario timed out; continuing."
             continue
