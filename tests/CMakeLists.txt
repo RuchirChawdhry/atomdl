@@ -13,3 +13,5 @@ set_tests_properties(mailslot.external.powershell mailslot.external.jscript PROP
 add_subdirectory(esent)
 
 add_subdirectory(bits)
+
+add_subdirectory(atoms)

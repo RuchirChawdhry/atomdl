@@ -1,0 +1,5 @@
+add_executable(atomLifecycle lifecycle.cpp)
+target_link_libraries(atomLifecycle PRIVATE AtomDLAtoms)
+target_compile_options(atomLifecycle PRIVATE /W4 /permissive- /utf-8)
+add_test(NAME atoms.local COMMAND atomLifecycle local)
+set_tests_properties(atoms.local PROPERTIES TIMEOUT 30)
