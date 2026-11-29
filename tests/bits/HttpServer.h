@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <vector>
 #include <cstdint>
+#include <cctype>
 
 // Deterministic loopback server for BITS. No external network or software.
 class HttpServer final
@@ -43,6 +44,7 @@ public:
         closesocket(listener);
         if (thread.joinable())
             thread.join();
+        for (std::thread& client : clients) if (client.joinable()) client.join();
         WSACleanup();
     }
 
@@ -52,7 +54,7 @@ public:
     }
 
     const std::vector<char>& Payload() const { return payload; }
-    std::atomic<unsigned> heads{0}, gets{0}, ranges{0};
+    std::atomic<unsigned> heads{0}, gets{0}, ranges{0}, activeGets{0}, peakGets{0};
 
 private:
     static bool Send(SOCKET client, const char* bytes, std::size_t length)
@@ -78,8 +80,10 @@ private:
             DWORD timeout = 2000;
             setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char*>(&timeout), sizeof(timeout));
             setsockopt(client, SOL_SOCKET, SO_SNDTIMEO, reinterpret_cast<const char*>(&timeout), sizeof(timeout));
-            try { Serve(client); } catch (...) {}
-            closesocket(client);
+            clients.emplace_back([this, client] {
+                try { Serve(client); } catch (...) {}
+                closesocket(client);
+            });
         }
     }
 
@@ -133,6 +137,9 @@ private:
         response += "\r\n";
         if (!Send(client, response.data(), response.size()) || head)
             return;
+        const unsigned active = ++activeGets;
+        unsigned peak = peakGets.load();
+        while (active > peak && !peakGets.compare_exchange_weak(peak, active)) {}
         for (std::size_t offset = first; offset <= last && !stopping;)
         {
             const std::size_t count = (std::min)(std::size_t{65536}, last - offset + 1);
@@ -141,6 +148,7 @@ private:
             offset += count;
             if (delay) Sleep(delay);
         }
+        --activeGets;
     }
 
     std::vector<char> payload;
@@ -149,4 +157,5 @@ private:
     unsigned short port = 0;
     std::atomic<bool> stopping{false};
     std::thread thread;
+    std::vector<std::thread> clients;
 };
