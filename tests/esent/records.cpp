@@ -63,6 +63,28 @@ void TestInsert(EsentDatabase& database)
     std::cout << "inserted_ids=" << first << ',' << second << " unicode=exact total_bytes=" << total << '\n';
 }
 
+void TestGet(EsentDatabase& database)
+{
+    DownloadStore store(database);
+    DownloadRecord record = Sample();
+    record.id = store.Insert(record);
+    Require(store.Get(record.id) == record, "Full Unicode and numeric round trip");
+    Require(!store.Get(-1), "Missing primary key");
+
+    DownloadRecord unknown = Sample();
+    unknown.totalBytes.reset();
+    unknown.downloadedBytes = 0;
+    unknown.destinationPath.clear();
+    unknown.id = store.Insert(unknown);
+    Require(store.Get(unknown.id) == unknown, "Nullable size and empty text");
+
+    DownloadRecord longText = Sample();
+    longText.url += std::wstring(12000, L'x');
+    longText.id = store.Insert(longText);
+    Require(store.Get(longText.id) == longText, "Long Unicode value");
+    std::cout << "retrieved=3 exact_round_trip=passed nulls=passed missing=passed long_text=passed\n";
+}
+
 int main(int argc, char** argv)
 {
     try
@@ -74,6 +96,8 @@ int main(int argc, char** argv)
         const std::string_view scenario(argv[1]);
         if (scenario == "insert")
             TestInsert(database);
+        else if (scenario == "get")
+            TestGet(database);
         else
             throw std::runtime_error("Unknown test");
         database.Close();

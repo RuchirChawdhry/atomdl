@@ -2,6 +2,7 @@
 #include "EsentDatabase.h"
 #include "DownloadRecord.h"
 #include <array>
+#include <optional>
 
 namespace storage
 {
@@ -14,6 +15,7 @@ public:
     DownloadStore& operator=(const DownloadStore&) = delete;
 
     std::int32_t Insert(const DownloadRecord& record);
+    std::optional<DownloadRecord> Get(std::int32_t id);
 
 private:
     enum Column : std::size_t { Id, Url, Filename, DestinationPath, Status, TotalBytes,
@@ -22,6 +24,11 @@ private:
     JET_TABLEID table = JET_tableidNil;
     std::array<JET_COLUMNID, Count> columns{};
 
+    bool Seek(std::int32_t id);
+    DownloadRecord Read();
+    std::wstring ReadText(Column column);
+    template<class T> T ReadValue(Column column);
+    template<class T> std::optional<T> ReadOptional(Column column);
     void WriteFields(const DownloadRecord& record);
     void SetText(Column column, const std::wstring& value);
     template<class T> void Set(Column column, const T& value);

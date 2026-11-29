@@ -118,4 +118,76 @@ std::int32_t DownloadStore::Insert(const DownloadRecord& record)
         throw;
     }
 }
+
+bool DownloadStore::Seek(std::int32_t id)
+{
+    CheckJet(JetSetCurrentIndexA(session, table, nullptr), "Select primary index");
+    CheckJet(JetMakeKey(session, table, &id, sizeof(id), JET_bitNewKey), "Make ID key");
+    const JET_ERR result = JetSeek(session, table, JET_bitSeekEQ);
+    if (result == JET_errRecordNotFound)
+        return false;
+    CheckJet(result, "Seek ID");
+    return true;
+}
+
+template<class T> std::optional<T> DownloadStore::ReadOptional(Column column)
+{
+    T value{};
+    unsigned long bytes = 0;
+    const JET_ERR result = JetRetrieveColumn(session, table, columns[column], &value,
+                                             sizeof(value), &bytes, 0, nullptr);
+    if (result == JET_wrnColumnNull)
+        return std::nullopt;
+    CheckJet(result, "Retrieve numeric value");
+    if (bytes != sizeof(value))
+        throw std::runtime_error("Unexpected numeric column length");
+    return value;
+}
+
+template<class T> T DownloadStore::ReadValue(Column column)
+{
+    return ReadOptional<T>(column).value();
+}
+
+std::wstring DownloadStore::ReadText(Column column)
+{
+    unsigned long bytes = 0;
+    const JET_ERR result = JetRetrieveColumn(session, table, columns[column],
+                                             nullptr, 0, &bytes, 0, nullptr);
+    if (result == JET_wrnColumnNull || bytes == 0)
+        return {};
+    CheckJet(result, "Get text length");
+    std::wstring text(bytes / sizeof(wchar_t), L'\0');
+    CheckJet(JetRetrieveColumn(session, table, columns[column], text.data(),
+                              bytes, nullptr, 0, nullptr), "Retrieve Unicode text");
+    return text;
+}
+
+DownloadRecord DownloadStore::Read()
+{
+    DownloadRecord record;
+    record.id = ReadValue<std::int32_t>(Id);
+    record.url = ReadText(Url);
+    record.filename = ReadText(Filename);
+    record.destinationPath = ReadText(DestinationPath);
+    record.status = static_cast<DownloadStatus>(ReadValue<std::uint8_t>(Status));
+    record.totalBytes = ReadOptional<std::int64_t>(TotalBytes);
+    record.downloadedBytes = ReadValue<std::int64_t>(DownloadedBytes);
+    record.dateAdded = ReadValue<std::int64_t>(DateAdded);
+    record.dateStarted = ReadOptional<std::int64_t>(DateStarted);
+    record.dateCompleted = ReadOptional<std::int64_t>(DateCompleted);
+    record.dateModified = ReadValue<std::int64_t>(DateModified);
+    record.errorCode = ReadOptional<std::int32_t>(ErrorCode);
+    return record;
+}
+
+std::optional<DownloadRecord> DownloadStore::Get(std::int32_t id)
+{
+    Transaction transaction(session);
+    std::optional<DownloadRecord> record;
+    if (Seek(id))
+        record = Read();
+    transaction.Commit();
+    return record;
+}
 }
