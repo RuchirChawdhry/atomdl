@@ -42,6 +42,7 @@ private:
     DownloadToolbar downloadToolbar;
     ViewToolbar viewToolbar;
     StatusBar statusBar;
+    CStatic categoryCaption;
     CategoryTree categories;
     PaneDivider divider;
     int sidebarWidth = 180;

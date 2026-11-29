@@ -31,6 +31,9 @@ bool MainFrame::CreateControls(bool demonstration)
         return false;
     if (!statusBar.CreateBar(this))
         return false;
+    if (!categoryCaption.Create(L"Categories", WS_CHILD | WS_VISIBLE | SS_LEFT | SS_CENTERIMAGE,
+                                CRect(0, 0, 0, 0), this, IDC_CATEGORY_CAPTION))
+        return false;
     if (!categories.CreateTree(this))
         return false;
     if (!divider.CreateDivider(this))
@@ -86,8 +89,12 @@ void MainFrame::LayoutContent()
     const int gap = showSidebar ? 5 : 0;
     if (divider.GetSafeHwnd() != nullptr)
         divider.MoveWindow(area.left + sidebar, area.top, gap, (std::max)(0, height));
+    const int captionHeight = showSidebar ? (std::min)(24, (std::max)(0, height)) : 0;
+    if (categoryCaption.GetSafeHwnd() != nullptr)
+        categoryCaption.MoveWindow(area.left + 7, area.top, (std::max)(0, sidebar - 7), captionHeight);
     if (categories.GetSafeHwnd() != nullptr)
-        categories.MoveWindow(area.left, area.top, sidebar, (std::max)(0, height));
+        categories.MoveWindow(area.left, area.top + captionHeight, sidebar,
+                              (std::max)(0, height - captionHeight));
     if (downloads.GetSafeHwnd() != nullptr)
         downloads.MoveWindow(area.left + sidebar + gap, area.top, (std::max)(0, width - sidebar - gap), (std::max)(0, height));
     if (statusBar.GetSafeHwnd() != nullptr)
@@ -182,6 +189,7 @@ void MainFrame::OnToggleBar(UINT id)
     const bool show = (bar->GetStyle() & WS_VISIBLE) == 0;
     if (id == ID_VIEW_CATEGORIES)
     {
+        categoryCaption.ShowWindow(show ? SW_SHOW : SW_HIDE);
         categories.ShowWindow(show ? SW_SHOW : SW_HIDE);
         divider.ShowWindow(show ? SW_SHOW : SW_HIDE);
         if (!show)
@@ -273,7 +281,7 @@ void MainFrame::ApplySystemAppearance()
     if (::SystemParametersInfoW(SPI_GETNONCLIENTMETRICS, sizeof(metrics), &metrics, 0))
     {
         systemFont.CreateFontIndirect(&metrics.lfMessageFont);
-        CWnd* controls[] = {&downloads, downloads.GetHeaderCtrl(), &categories,
+        CWnd* controls[] = {&downloads, downloads.GetHeaderCtrl(), &categories, &categoryCaption,
                            &downloadToolbar, &viewToolbar, &statusBar};
         for (CWnd* control : controls)
             control->SetFont(&systemFont, TRUE);
