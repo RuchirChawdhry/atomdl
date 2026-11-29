@@ -1,0 +1,20 @@
+#pragma once
+#include <afxwin.h>
+#include <afxcmn.h>
+#include <cstdint>
+
+class MainFrame final : public CFrameWnd
+{
+public:
+    bool CreateControls();
+    void ApplyProgress(std::uint32_t progress);
+    bool HasProgress(std::uint32_t progress) const;
+
+protected:
+    afx_msg void OnSize(UINT type, int width, int height);
+    DECLARE_MESSAGE_MAP()
+
+private:
+    CListCtrl downloads;
+    CProgressCtrl progressBar;
+};

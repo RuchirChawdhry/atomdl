@@ -31,3 +31,11 @@ No reply, acknowledgement, retry or fallback. Report the number of datagrams, by
 Acceptance: Each script exits successfully and the receiver obtains its exact payload. A failure is recorded as an experimental result.
 
 Results: Pending Windows CI.
+
+## M007: Native control updates
+
+Create a real MFC list view and progress bar. Send the value 63 to a local mailslot as an unsigned 32-bit integer. Receive it through overlapped I/O and update both controls on the UI thread. Read the list text and progress position back.
+
+Acceptance: list displays 63% and the standard progress control reports 63. No custom drawing, application-defined Windows messages or acknowledgements. This test waits explicitly; continuous GUI event-loop integration belongs to M006.
+
+Results: Pending Windows CI.
