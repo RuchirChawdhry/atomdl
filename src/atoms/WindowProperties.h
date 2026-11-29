@@ -1,0 +1,27 @@
+#pragma once
+#include "Atom.h"
+#include <vector>
+#include <memory>
+#include <optional>
+#include <cstdint>
+
+namespace atoms
+{
+inline constexpr wchar_t ComponentKey[] = L"AtomDL.Component";
+class WindowProperties final
+{
+public:
+    ~WindowProperties() { Clear(); }
+    void Identify(HWND window, const wchar_t* role);
+    void Set(HWND window, const wchar_t* name, ULONG_PTR value);
+    void Clear();
+private:
+    struct Entry
+    {
+        HWND window;
+        std::unique_ptr<Atom> key;
+    };
+    std::vector<Entry> entries;
+    std::vector<std::unique_ptr<Atom>> roles;
+};
+}

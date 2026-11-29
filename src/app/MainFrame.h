@@ -12,6 +12,7 @@
 #include "../ui/CategoryTree.h"
 #include "../ui/PaneDivider.h"
 #include "../ipc/StorageProtocol.h"
+#include "WindowProperties.h"
 
 class MainFrame final : public CFrameWnd
 {
@@ -51,6 +52,7 @@ protected:
     afx_msg void OnUpdateBackend(CCmdUI* command);
     afx_msg void OnQuit();
     afx_msg void OnAbout();
+    afx_msg void OnDestroy();
     afx_msg void OnSize(UINT type, int width, int height);
     DECLARE_MESSAGE_MAP()
 
@@ -74,6 +76,7 @@ private:
     bool receivingCatalog = false;
     std::uint32_t incomingTotal = 0;
     std::uint32_t incomingActive = 0;
+    atoms::WindowProperties nativeProperties;
     void LayoutContent();
     void ApplySystemAppearance();
     CWnd* BarForCommand(UINT id);

@@ -12,6 +12,7 @@
 
 BEGIN_MESSAGE_MAP(MainFrame, CFrameWnd)
     ON_WM_SIZE()
+    ON_WM_DESTROY()
     ON_COMMAND_RANGE(ID_VIEW_DOWNLOAD_TOOLBAR, ID_VIEW_CATEGORIES, &MainFrame::OnToggleBar)
     ON_UPDATE_COMMAND_UI_RANGE(ID_VIEW_DOWNLOAD_TOOLBAR, ID_VIEW_CATEGORIES, &MainFrame::OnUpdateBar)
     ON_COMMAND(ID_VIEW_REFRESH, &MainFrame::OnRefresh)
@@ -58,6 +59,16 @@ bool MainFrame::CreateControls(bool demonstration)
         return false;
     if (!downloads.CreateTable(this))
         return false;
+
+    nativeProperties.Identify(GetSafeHwnd(), L"AtomDL.MainFrame");
+    nativeProperties.Identify(downloadToolbar.GetSafeHwnd(), L"AtomDL.DownloadToolbar");
+    nativeProperties.Identify(viewToolbar.GetSafeHwnd(), L"AtomDL.ViewToolbar");
+    nativeProperties.Identify(statusBar.GetSafeHwnd(), L"AtomDL.StatusBar");
+    nativeProperties.Identify(categoryCaption.GetSafeHwnd(), L"AtomDL.CategoryCaption");
+    nativeProperties.Identify(categories.GetSafeHwnd(), L"AtomDL.CategoryTree");
+    nativeProperties.Identify(divider.GetSafeHwnd(), L"AtomDL.PaneDivider");
+    nativeProperties.Identify(downloads.GetSafeHwnd(), L"AtomDL.DownloadList");
+    nativeProperties.Identify(downloads.GetHeaderCtrl()->GetSafeHwnd(), L"AtomDL.DownloadHeader");
 
     statusBar.ShowProgress(demonstration);
     ApplySystemAppearance();
@@ -739,4 +750,10 @@ void MainFrame::OnProperties()
         std::to_wstring(*record->bitsState) : std::wstring(L"Not assigned"));
     text += L"\r\nLive job properties are available only while a BITS job exists.";
     ShowProperties(text);
+}
+
+void MainFrame::OnDestroy()
+{
+    nativeProperties.Clear();
+    CFrameWnd::OnDestroy();
 }
