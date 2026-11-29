@@ -231,7 +231,7 @@ void MainFrame::OnColumns()
     if (selection != 0)
     {
         const int column = static_cast<int>(selection - 1);
-        downloads.SetColumnWidth(column, downloads.GetColumnWidth(column) ? 0 : 110);
+        downloads.ToggleColumn(column);
     }
 }
 

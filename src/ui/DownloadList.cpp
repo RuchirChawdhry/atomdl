@@ -4,25 +4,27 @@
 #include <numeric>
 #include <utility>
 
+namespace
+{
+constexpr int columnWidths[] = {190, 70, 90, 70, 72, 60, 100, 150, 250};
+}
+
 bool DownloadList::CreateTable(CWnd* parent)
 {
-    if (!Create(WS_CHILD | WS_VISIBLE | WS_TABSTOP | LVS_REPORT | LVS_SHOWSELALWAYS,
+    if (!Create(WS_CHILD | WS_VISIBLE | WS_TABSTOP | LVS_REPORT | LVS_SHOWSELALWAYS | LVS_SHAREIMAGELISTS,
                 CRect(0, 0, 0, 0), parent, 100))
         return false;
-    SetExtendedStyle(LVS_EX_FULLROWSELECT | LVS_EX_HEADERDRAGDROP | LVS_EX_DOUBLEBUFFER);
+    SetExtendedStyle(LVS_EX_FULLROWSELECT | LVS_EX_HEADERDRAGDROP | LVS_EX_DOUBLEBUFFER | LVS_EX_LABELTIP);
     const wchar_t* labels[] = {L"Filename", L"Size", L"Downloaded", L"Progress",
         L"Speed", L"ETA", L"Status", L"Date added", L"URL"};
-    const int widths[] = {280, 90, 100, 80, 100, 80, 110, 150, 250};
     for (int i = 0; i < static_cast<int>(_countof(labels)); ++i)
-        InsertColumn(i, labels[i], i >= 1 && i <= 5 ? LVCFMT_RIGHT : LVCFMT_LEFT, widths[i]);
-    icons.Create(16, 16, ILC_COLOR32 | ILC_MASK, 1, 1);
-    SHSTOCKICONINFO info{sizeof(info)};
-    if (SUCCEEDED(SHGetStockIconInfo(SIID_DOCNOASSOC, SHGSI_ICON | SHGSI_SMALLICON, &info)))
-    {
-        icons.Add(info.hIcon);
-        DestroyIcon(info.hIcon);
-    }
-    SetImageList(&icons, LVSIL_SMALL);
+        InsertColumn(i, labels[i], i >= 1 && i <= 5 ? LVCFMT_RIGHT : LVCFMT_LEFT, i < 7 ? columnWidths[i] : 0);
+    SHFILEINFOW info{};
+    const HIMAGELIST shellImages = reinterpret_cast<HIMAGELIST>(SHGetFileInfoW(
+        L"file", FILE_ATTRIBUTE_NORMAL, &info, sizeof(info),
+        SHGFI_SYSICONINDEX | SHGFI_SMALLICON | SHGFI_USEFILEATTRIBUTES));
+    if (shellImages != nullptr)
+        SetImageList(CImageList::FromHandle(shellImages), LVSIL_SMALL);
 
     return true;
 }
@@ -67,6 +69,17 @@ void DownloadList::SortBy(int column)
         sortColumn = column;
         ascending = true;
     }
+    CHeaderCtrl* header = GetHeaderCtrl();
+    for (int index = 0; index < header->GetItemCount(); ++index)
+    {
+        HDITEM item{};
+        item.mask = HDI_FORMAT;
+        header->GetItem(index, &item);
+        item.fmt &= ~(HDF_SORTUP | HDF_SORTDOWN);
+        if (index == sortColumn)
+            item.fmt |= ascending ? HDF_SORTUP : HDF_SORTDOWN;
+        header->SetItem(index, &item);
+    }
     Refresh();
 }
 
@@ -103,7 +116,10 @@ void DownloadList::Refresh()
         const DownloadRecord& record = records[index];
         if (category != Category::All && record.category != category)
             continue;
-        const int row = InsertItem(GetItemCount(), record.cells[0], 0);
+        SHFILEINFOW info{};
+        SHGetFileInfoW(record.cells[0], FILE_ATTRIBUTE_NORMAL, &info, sizeof(info),
+                       SHGFI_SYSICONINDEX | SHGFI_SMALLICON | SHGFI_USEFILEATTRIBUTES);
+        const int row = InsertItem(GetItemCount(), record.cells[0], info.iIcon);
         SetItemData(row, static_cast<DWORD_PTR>(index));
         for (int column = 1; column < 9; ++column)
             SetItemText(row, column, record.cells[column]);
@@ -129,4 +145,9 @@ void DownloadList::SetCategory(Category value)
 {
     category = value;
     Refresh();
+}
+
+void DownloadList::ToggleColumn(int column)
+{
+    SetColumnWidth(column, GetColumnWidth(column) ? 0 : columnWidths[column]);
 }

@@ -21,6 +21,7 @@ public:
     bool HasProgress(std::uint32_t progress) const;
     void SetRecords(std::vector<DownloadRecord> records);
     void SortBy(int column);
+    void ToggleColumn(int column);
     void SetCategory(Category value);
     void Refresh();
     int RecordCount() const;
@@ -31,5 +32,4 @@ private:
     Category category = Category::All;
     int sortColumn = -1;
     bool ascending = true;
-    CImageList icons;
 };
