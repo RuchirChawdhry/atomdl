@@ -149,8 +149,15 @@ Datagram Encode(const StorageCommand& command)
     switch (command.operation)
     {
     case StorageOp::Insert:
-    case StorageOp::Update: writer.Record(command.record); break;
-    case StorageOp::Delete: writer.Put(command.id); break;
+    case StorageOp::Update:
+    case StorageOp::StartBits: writer.Record(command.record); break;
+    case StorageOp::Delete:
+    case StorageOp::ResumeBits:
+    case StorageOp::SuspendBits:
+    case StorageOp::CancelBits:
+    case StorageOp::RetryBits: writer.Put(command.id); break;
+    case StorageOp::PriorityBits: writer.Put(command.id); writer.Put(command.priority); break;
+    case StorageOp::ReconcileBits: break;
     case StorageOp::Query: writer.Query(command.query); break;
     case StorageOp::Shutdown: break;
     }
@@ -165,8 +172,15 @@ StorageCommand DecodeCommand(std::span<const std::byte> bytes)
     switch (command.operation)
     {
     case StorageOp::Insert:
-    case StorageOp::Update: command.record = reader.Record(); break;
-    case StorageOp::Delete: command.id = reader.Get<std::int32_t>(); break;
+    case StorageOp::Update:
+    case StorageOp::StartBits: command.record = reader.Record(); break;
+    case StorageOp::Delete:
+    case StorageOp::ResumeBits:
+    case StorageOp::SuspendBits:
+    case StorageOp::CancelBits:
+    case StorageOp::RetryBits: command.id = reader.Get<std::int32_t>(); break;
+    case StorageOp::PriorityBits: command.id = reader.Get<std::int32_t>(); command.priority = reader.Get<std::uint8_t>(); break;
+    case StorageOp::ReconcileBits: break;
     case StorageOp::Query: command.query = reader.Query(); break;
     case StorageOp::Shutdown: break;
     default: throw std::runtime_error("Unknown storage command");

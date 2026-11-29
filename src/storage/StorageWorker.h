@@ -10,7 +10,7 @@ namespace storage
 class StorageWorker final
 {
 public:
-    explicit StorageWorker(DatabasePaths paths, std::wstring output = {});
+    explicit StorageWorker(DatabasePaths paths, std::wstring output = {}, bool useBits = false);
     ~StorageWorker();
     StorageWorker(const StorageWorker&) = delete;
     StorageWorker& operator=(const StorageWorker&) = delete;
@@ -20,6 +20,7 @@ public:
 private:
     void Run(const DatabasePaths& paths, std::promise<void> ready);
     std::wstring output;
+    bool useBits;
     std::wstring slot = ipc::StorageSlot();
     HANDLE stop = nullptr;
     std::thread thread;

@@ -88,8 +88,10 @@ void Worker::Run(std::promise<void> ready)
             {
                 if (command.operation == ipc::BitsOp::Create)
                 {
+                    if (jobs.contains(command.id)) throw std::runtime_error("BITS record already owns a job");
                     Job job = Job::Create(manager, L"AtomDL " + scope + L" " + std::to_wstring(command.id),
-                        command.record.url, command.record.destinationPath, command.priority);
+                        command.record.url, command.record.destinationPath, command.priority,
+                        command.record.url.starts_with(L"http://127.0.0.1:"));
                     Job& active = jobs.insert_or_assign(command.id, std::move(job)).first->second;
                     Register(active, callback.Get());
                     publish(command.id, active, ipc::BitsEventType::Associated);

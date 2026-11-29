@@ -1,6 +1,8 @@
 #include "StorageWorker.h"
 #include "EsentDatabase.h"
 #include "DownloadStore.h"
+#include "../ipc/BitsProtocol.h"
+#include <bitsmsg.h>
 #include <stdexcept>
 #include <utility>
 #include <algorithm>
@@ -10,6 +12,106 @@ namespace storage
 {
 namespace
 {
+std::int64_t Now()
+{
+    FILETIME time{};
+    GetSystemTimeAsFileTime(&time);
+    ULARGE_INTEGER value{};
+    value.LowPart = time.dwLowDateTime;
+    value.HighPart = time.dwHighDateTime;
+    return static_cast<std::int64_t>(value.QuadPart);
+}
+void SendBits(ipc::BitsOp operation, const DownloadRecord& record,
+              BG_JOB_PRIORITY priority = BG_JOB_PRIORITY_FOREGROUND)
+{
+    ipc::BitsCommand command;
+    command.operation = operation;
+    command.id = record.id;
+    command.job = record.bitsJobId.value_or(GUID{});
+    command.priority = priority;
+    command.record = record;
+    ipc::Send(ipc::BitsSlot().c_str(), ipc::Encode(command));
+}
+void StartBits(DownloadStore& store, const DownloadRecord& request)
+{
+    DownloadRecord record = store.Get(request.id).value();
+    if (record.bitsJobId)
+    {
+        SendBits(ipc::BitsOp::Resume, record);
+        return;
+    }
+    if (record.status == DownloadStatus::Completed || record.status == DownloadStatus::Downloading)
+        throw std::runtime_error("Download already started or completed");
+    if (request.destinationPath.empty() || !std::filesystem::path(request.destinationPath).is_absolute())
+        throw std::runtime_error("Select an absolute destination path");
+    if (std::filesystem::exists(request.destinationPath))
+        throw std::runtime_error("Destination already exists");
+    for (const DownloadRecord& item : store.Enumerate())
+        if (item.id != record.id && !item.destinationPath.empty() &&
+            _wcsicmp(item.destinationPath.c_str(), request.destinationPath.c_str()) == 0)
+            throw std::runtime_error("Destination belongs to another catalog entry");
+    record.destinationPath = request.destinationPath;
+    record.status = DownloadStatus::Queued;
+    record.dateStarted = Now();
+    record.dateModified = *record.dateStarted;
+    record.downloadedBytes = 0;
+    record.totalBytes.reset();
+    record.errorCode.reset();
+    store.Update(record);
+    SendBits(ipc::BitsOp::Create, record);
+}
+void ApplyBits(DownloadStore& store, const ipc::BitsEvent& event)
+{
+    const std::optional<DownloadRecord> existing = store.Get(event.id);
+    if (!existing) return;
+    DownloadRecord record = *existing;
+    if (record.bitsJobId && !IsEqualGUID(*record.bitsJobId, event.job) &&
+        !IsEqualGUID(event.job, GUID{})) return;
+    if (event.type == ipc::BitsEventType::Error)
+    {
+        record.errorCode = static_cast<std::int32_t>(event.error);
+        if (!record.bitsJobId) record.status = DownloadStatus::Failed;
+        record.dateModified = Now();
+        store.Update(record);
+        return;
+    }
+    if (event.type == ipc::BitsEventType::Associated)
+        record.bitsJobId = event.job;
+    if (!record.bitsJobId) return;
+    const auto previous = record.bitsState;
+    record.bitsState = static_cast<std::int32_t>(event.state);
+    record.bitsPriority = static_cast<std::uint8_t>(event.priority);
+    record.bitsErrorContext = static_cast<std::int32_t>(event.context);
+    record.bitsErrorCount = static_cast<std::int32_t>(event.errorCount);
+    record.errorCode = FAILED(event.error) ? std::optional<std::int32_t>(event.error) : std::nullopt;
+    record.downloadedBytes = static_cast<std::int64_t>(event.transferred);
+    record.totalBytes = event.total == BG_SIZE_UNKNOWN ? std::nullopt :
+        std::optional<std::int64_t>(static_cast<std::int64_t>(event.total));
+    switch (event.state)
+    {
+    case BG_JOB_STATE_QUEUED:
+    case BG_JOB_STATE_CONNECTING:
+    case BG_JOB_STATE_TRANSIENT_ERROR: record.status = DownloadStatus::Queued; break;
+    case BG_JOB_STATE_TRANSFERRING:
+    case BG_JOB_STATE_TRANSFERRED: record.status = DownloadStatus::Downloading; break;
+    case BG_JOB_STATE_SUSPENDED: record.status = DownloadStatus::Paused; break;
+    case BG_JOB_STATE_ERROR: record.status = DownloadStatus::Failed; break;
+    case BG_JOB_STATE_ACKNOWLEDGED:
+        record.status = DownloadStatus::Completed;
+        record.dateCompleted = Now();
+        break;
+    case BG_JOB_STATE_CANCELLED: record.status = DownloadStatus::Cancelled; break;
+    }
+    if (event.type == ipc::BitsEventType::Associated) record.status = DownloadStatus::Queued;
+    record.dateModified = Now();
+    store.Update(record);
+    // Resume only after the suspended job's GUID is durably committed.
+    if (event.type == ipc::BitsEventType::Associated)
+        SendBits(ipc::BitsOp::Resume, record);
+    else if (event.state == BG_JOB_STATE_TRANSFERRED && previous != BG_JOB_STATE_TRANSFERRED)
+        SendBits(ipc::BitsOp::Finalize, record);
+}
+
 void Publish(DownloadStore& store, const std::wstring& output, const ipc::CatalogQuery& query)
 {
     const std::vector<DownloadRecord> all = store.Enumerate();
@@ -51,7 +153,7 @@ void Publish(DownloadStore& store, const std::wstring& output, const ipc::Catalo
     ipc::Send(output.c_str(), ipc::Encode(event));
 }
 }
-StorageWorker::StorageWorker(DatabasePaths paths, std::wstring output) : output(std::move(output))
+StorageWorker::StorageWorker(DatabasePaths paths, std::wstring output, bool useBits) : output(std::move(output)), useBits(useBits)
 {
     stop = CreateEventW(nullptr, TRUE, FALSE, nullptr);
     if (!stop)
@@ -105,15 +207,28 @@ void StorageWorker::Run(const DatabasePaths& paths, std::promise<void> ready)
             DownloadStore store(database);
             ipc::DatagramMailbox mailbox;
             mailbox.Open(slot.c_str());
+            ipc::DatagramMailbox bitsEvents;
+            if (useBits) bitsEvents.Open(ipc::BitsEventsSlot().c_str());
             ready.set_value();
             initialized = true;
             ipc::CatalogQuery query;
-            HANDLE handles[] = {stop, mailbox.Event()};
+            HANDLE handles[] = {stop, mailbox.Event(), bitsEvents.Event()};
             for (;;)
             {
-                const DWORD wait = WaitForMultipleObjects(2, handles, FALSE, INFINITE);
+                const DWORD wait = WaitForMultipleObjects(useBits ? 3 : 2, handles, FALSE, INFINITE);
                 if (wait == WAIT_OBJECT_0)
                     break;
+                if (useBits && wait == WAIT_OBJECT_0 + 2)
+                {
+                    try
+                    {
+                        ApplyBits(store, ipc::DecodeBitsEvent(bitsEvents.Take()));
+                        if (!output.empty()) Publish(store, output, query);
+                    }
+                    catch (const std::exception& error) { OutputDebugStringA(error.what()); }
+                    bitsEvents.Arm();
+                    continue;
+                }
                 if (wait != WAIT_OBJECT_0 + 1)
                     throw std::runtime_error("Storage mailbox wait");
                 const ipc::StorageCommand command = ipc::DecodeCommand(mailbox.Take());
@@ -127,6 +242,23 @@ void StorageWorker::Run(const DatabasePaths& paths, std::promise<void> ready)
                     case ipc::StorageOp::Update: store.Update(command.record); break;
                     case ipc::StorageOp::Delete: store.Delete(command.id); break;
                     case ipc::StorageOp::Query: query = command.query; break;
+                    case ipc::StorageOp::StartBits: if (useBits) StartBits(store, command.record); break;
+                    case ipc::StorageOp::ResumeBits:
+                    case ipc::StorageOp::RetryBits:
+                    case ipc::StorageOp::SuspendBits:
+                    case ipc::StorageOp::CancelBits:
+                    case ipc::StorageOp::PriorityBits:
+                    {
+                        if (!useBits) break;
+                        const DownloadRecord record = store.Get(command.id).value();
+                        ipc::BitsOp operation = ipc::BitsOp::Resume;
+                        if (command.operation == ipc::StorageOp::SuspendBits) operation = ipc::BitsOp::Suspend;
+                        if (command.operation == ipc::StorageOp::CancelBits) operation = ipc::BitsOp::Cancel;
+                        if (command.operation == ipc::StorageOp::RetryBits) operation = ipc::BitsOp::Retry;
+                        if (command.operation == ipc::StorageOp::PriorityBits) operation = ipc::BitsOp::Priority;
+                        SendBits(operation, record, static_cast<BG_JOB_PRIORITY>(command.priority));
+                        break;
+                    }
                     default: break;
                     }
                     if (!output.empty())

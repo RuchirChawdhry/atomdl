@@ -5,7 +5,7 @@
 
 namespace ipc
 {
-enum class StorageOp : std::uint32_t { Insert = 1, Update, Delete, Query, Shutdown };
+enum class StorageOp : std::uint32_t { Insert = 1, Update, Delete, Query, Shutdown, StartBits, ResumeBits, SuspendBits, CancelBits, RetryBits, PriorityBits, ReconcileBits };
 enum class CatalogOrder : std::uint8_t { Primary, DateAdded, TotalBytes, DownloadedBytes };
 
 struct CatalogQuery
@@ -22,6 +22,7 @@ struct StorageCommand
     storage::DownloadRecord record;
     std::int32_t id = 0;
     CatalogQuery query;
+    std::uint8_t priority = 0;
 };
 
 Datagram Encode(const StorageCommand& command);
