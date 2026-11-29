@@ -58,6 +58,24 @@ void Baseline(bool global, unsigned count)
     for (ATOM id : ids) { if (global) GlobalDeleteAtom(id); else DeleteAtom(id); }
     Rate(global ? "global_delete" : "local_delete", count, start);
 }
+void Capacity()
+{
+    const auto prefix = Prefix();
+    std::vector<ATOM> ids;
+    Memory("before_capacity");
+    for (unsigned i = 0; i < 20000; ++i)
+    {
+        const ATOM id = AddAtomW((prefix + std::to_wstring(i)).c_str());
+        if (!id) break;
+        ids.push_back(id);
+    }
+    const DWORD error = GetLastError();
+    Memory("full_local_table");
+    std::cout << "local_capacity=" << ids.size() << " last_error=" << error << '\n';
+    Require(!ids.empty(), "Local capacity");
+    for (ATOM id : ids) DeleteAtom(id);
+    Require(!FindAtomW((prefix + L"0").c_str()), "Capacity cleanup");
+}
 int wmain(int argc, wchar_t** argv)
 {
     try
@@ -65,6 +83,7 @@ int wmain(int argc, wchar_t** argv)
         Require(argc >= 2, "Mode");
         const std::wstring mode(argv[1]);
         if (mode == L"baseline") { Baseline(false, 4000); Baseline(true, 128); }
+        else if (mode == L"capacity") Capacity();
         else throw std::runtime_error("Unknown mode");
         return 0;
     }
