@@ -2,9 +2,23 @@
 #include "BitsJob.h"
 #include "BitsCallback.h"
 #include <map>
+#include <bitsmsg.h>
+#include <cwctype>
 
 namespace bits
 {
+std::wstring CatalogScope(const std::filesystem::path& root)
+{
+    const std::wstring path = std::filesystem::absolute(root).lexically_normal().wstring();
+    std::uint64_t hash = 14695981039346656037ULL;
+    for (const wchar_t character : path)
+    {
+        hash ^= static_cast<std::uint16_t>(towlower(character));
+        hash *= 1099511628211ULL;
+    }
+    return std::to_wstring(hash);
+}
+
 Worker::Worker(std::wstring output, std::wstring scope) : output(std::move(output)), scope(std::move(scope))
 {
     stop = CreateEventW(nullptr, TRUE, FALSE, nullptr);
@@ -96,6 +110,42 @@ void Worker::Run(std::promise<void> ready)
                     Register(active, callback.Get());
                     publish(command.id, active, ipc::BitsEventType::Associated);
                 }
+                else if (command.operation == ipc::BitsOp::Reconnect)
+                {
+                    const std::wstring name = L"AtomDL " + scope + L" " + std::to_wstring(command.id);
+                    std::optional<Job> found;
+                    if (command.record.bitsJobId)
+                    {
+                        try { found = Job::Get(manager, *command.record.bitsJobId); }
+                        catch (const Error& error) { if (error.code != BG_E_NOT_FOUND) throw; }
+                    }
+                    else
+                    {
+                        for (Job& job : Job::Enumerate(manager))
+                            if (job.Name() == name) { found = std::move(job); break; }
+                    }
+                    if (!found)
+                    {
+                        ipc::BitsEvent event;
+                        event.type = ipc::BitsEventType::Missing;
+                        event.id = command.id;
+                        event.job = command.job;
+                        event.error = BG_E_NOT_FOUND;
+                        if (!output.empty()) ipc::Send(output.c_str(), ipc::Encode(event));
+                    }
+                    else
+                    {
+                        const auto files = found->Files();
+                        if (found->Name() != name || files.size() != 1 ||
+                            files[0].remote != command.record.url ||
+                            _wcsicmp(files[0].local.c_str(), command.record.destinationPath.c_str()) != 0)
+                            throw std::runtime_error("BITS job does not match catalog entry");
+                        Job& active = jobs.insert_or_assign(command.id, std::move(*found)).first->second;
+                        Register(active, callback.Get());
+                        publish(command.id, active, command.record.bitsJobId ?
+                            ipc::BitsEventType::Reconnected : ipc::BitsEventType::Associated);
+                    }
+                }
                 else if (command.operation == ipc::BitsOp::Notify)
                 {
                     for (auto& [id, job] : jobs)
@@ -108,6 +158,8 @@ void Worker::Run(std::promise<void> ready)
                 else
                 {
                     Job& job = jobs.at(command.id);
+                    if (!IsEqualGUID(command.job, GUID{}) && !IsEqualGUID(job.Id(), command.job))
+                        throw std::runtime_error("BITS job identity changed");
                     switch (command.operation)
                     {
                     case ipc::BitsOp::Resume:
@@ -150,7 +202,8 @@ void Worker::Run(std::promise<void> ready)
                 event.type = ipc::BitsEventType::Error;
                 event.id = command.id;
                 event.job = command.job;
-                event.error = E_FAIL;
+                const Error* native = dynamic_cast<const Error*>(&error);
+                event.error = native ? native->code : E_FAIL;
                 if (!output.empty()) ipc::Send(output.c_str(), ipc::Encode(event));
             }
             mailbox.Arm();

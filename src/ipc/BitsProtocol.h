@@ -14,7 +14,7 @@ struct BitsCommand
     storage::DownloadRecord record;
 };
 
-enum class BitsEventType : std::uint32_t { Associated = 1, State, Error, Missing };
+enum class BitsEventType : std::uint32_t { Associated = 1, State, Error, Missing, Reconnected };
 struct BitsEvent
 {
     BitsEventType type = BitsEventType::State;

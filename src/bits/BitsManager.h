@@ -7,10 +7,17 @@
 
 namespace bits
 {
+class Error final : public std::runtime_error
+{
+public:
+    Error(HRESULT result, const char* operation)
+        : std::runtime_error(std::string(operation) + ": HRESULT " + std::to_string(result)), code(result) {}
+    HRESULT code;
+};
 inline void Check(HRESULT result, const char* operation)
 {
     if (FAILED(result))
-        throw std::runtime_error(std::string(operation) + ": HRESULT " + std::to_string(result));
+        throw Error(result, operation);
 }
 
 class Manager final

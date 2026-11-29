@@ -6,6 +6,7 @@
 
 namespace bits
 {
+std::wstring CatalogScope(const std::filesystem::path& root);
 class Worker final
 {
 public:

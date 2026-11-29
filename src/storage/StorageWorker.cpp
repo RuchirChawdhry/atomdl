@@ -79,6 +79,7 @@ void ApplyBits(DownloadStore& store, const ipc::BitsEvent& event)
         record.bitsJobId = event.job;
     if (!record.bitsJobId) return;
     const auto previous = record.bitsState;
+    const DownloadStatus previousStatus = record.status;
     record.bitsState = static_cast<std::int32_t>(event.state);
     record.bitsPriority = static_cast<std::uint8_t>(event.priority);
     record.bitsErrorContext = static_cast<std::int32_t>(event.context);
@@ -102,13 +103,17 @@ void ApplyBits(DownloadStore& store, const ipc::BitsEvent& event)
         break;
     case BG_JOB_STATE_CANCELLED: record.status = DownloadStatus::Cancelled; break;
     }
-    if (event.type == ipc::BitsEventType::Associated) record.status = DownloadStatus::Queued;
+    if (event.type == ipc::BitsEventType::Associated ||
+        (event.type == ipc::BitsEventType::Reconnected && event.state == BG_JOB_STATE_SUSPENDED &&
+         previousStatus == DownloadStatus::Queued)) record.status = DownloadStatus::Queued;
     record.dateModified = Now();
     store.Update(record);
     // Resume only after the suspended job's GUID is durably committed.
-    if (event.type == ipc::BitsEventType::Associated)
+    if (event.type == ipc::BitsEventType::Associated ||
+        (event.type == ipc::BitsEventType::Reconnected && event.state == BG_JOB_STATE_SUSPENDED &&
+         previousStatus == DownloadStatus::Queued))
         SendBits(ipc::BitsOp::Resume, record);
-    else if (event.state == BG_JOB_STATE_TRANSFERRED && previous != BG_JOB_STATE_TRANSFERRED)
+    else if (event.state == BG_JOB_STATE_TRANSFERRED && (previous != BG_JOB_STATE_TRANSFERRED || event.type == ipc::BitsEventType::Reconnected))
         SendBits(ipc::BitsOp::Finalize, record);
 }
 
@@ -242,6 +247,13 @@ void StorageWorker::Run(const DatabasePaths& paths, std::promise<void> ready)
                     case ipc::StorageOp::Update: store.Update(command.record); break;
                     case ipc::StorageOp::Delete: store.Delete(command.id); break;
                     case ipc::StorageOp::Query: query = command.query; break;
+                    case ipc::StorageOp::ReconcileBits:
+                        if (useBits)
+                            for (const DownloadRecord& record : store.Enumerate())
+                                if ((record.bitsJobId || (record.dateStarted && !record.destinationPath.empty())) &&
+                                    record.status != DownloadStatus::Completed && record.status != DownloadStatus::Cancelled)
+                                    SendBits(ipc::BitsOp::Reconnect, record);
+                        break;
                     case ipc::StorageOp::StartBits: if (useBits) StartBits(store, command.record); break;
                     case ipc::StorageOp::ResumeBits:
                     case ipc::StorageOp::RetryBits:
