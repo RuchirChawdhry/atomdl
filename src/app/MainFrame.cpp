@@ -772,9 +772,11 @@ void MainFrame::OnDestroy()
     CFrameWnd::OnDestroy();
 }
 
-void MainFrame::OnSelectionChanged(NMHDR*, LRESULT* result)
+void MainFrame::OnSelectionChanged(NMHDR* header, LRESULT* result)
 {
-    PublishNativeState();
+    const auto* change = reinterpret_cast<const NMLISTVIEW*>(header);
+    if ((change->uChanged & LVIF_STATE) && ((change->uOldState ^ change->uNewState) & LVIS_SELECTED))
+        PublishNativeState();
     *result = 0;
 }
 void MainFrame::PublishNativeState()

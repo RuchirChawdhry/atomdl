@@ -62,6 +62,24 @@ int wmain(int argc, wchar_t** argv)
         Require(atoms::Read(frame.window, L"AtomDL.SchemaVersion") == 2, "Schema");
         Require(atoms::Endpoints(frame).size() == 5, "Five actual endpoints");
         WaitValue(frame.window, L"AtomDL.VisibleRows", 1);
+        if (mode == L"performance")
+        {
+            constexpr unsigned count = 100;
+            const auto start = std::chrono::steady_clock::now();
+            for (unsigned i = 0; i < count; ++i)
+            {
+                PostMessageW(frame.window, WM_COMMAND, ID_VIEW_CATEGORIES, 0);
+                WaitValue(frame.window, L"AtomDL.SidebarVisible", i % 2);
+            }
+            const double ms = std::chrono::duration<double, std::milli>(
+                std::chrono::steady_clock::now() - start).count();
+            const auto reads = std::chrono::steady_clock::now();
+            for (unsigned i = 0; i < 10000; ++i)
+                Require(atoms::Read(frame.window, L"AtomDL.SidebarVisible") == 1, "Read published state");
+            std::cout << "ui_toggles=" << count << " elapsed_ms=" << ms
+                << " external_reads=10000 read_ms=" << std::chrono::duration<double, std::milli>(
+                    std::chrono::steady_clock::now() - reads).count() << '\n';
+        }
         if (mode == L"state")
         {
             HWND list = GetDlgItem(frame.window, IDC_DOWNLOADS);
