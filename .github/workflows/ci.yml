@@ -30,3 +30,41 @@ jobs:
           name: AtomDL-windows-x64
           path: build/windows-x64/Release/AtomDL.exe
           if-no-files-found: error
+
+  release-v03:
+    needs: build
+    if: >-
+      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      contains(github.event.head_commit.message, '[publish-v0.3.0]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Publish verified release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          repo="$GITHUB_REPOSITORY"
+          run_id=""
+          for attempt in {1..30}; do
+            run_id="$(gh run list --repo "$repo" --workflow screenshots.yml --commit "$GITHUB_SHA" --json databaseId --jq '.[0].databaseId // empty')"
+            if [ -n "$run_id" ]; then break; fi
+            sleep 3
+          done
+          test -n "$run_id"
+          status=""
+          for attempt in {1..120}; do
+            status="$(gh run view "$run_id" --repo "$repo" --json status --jq .status)"
+            if [ "$status" = completed ]; then break; fi
+            sleep 5
+          done
+          test "$status" = completed
+          test "$(gh run view "$run_id" --repo "$repo" --json conclusion --jq .conclusion)" = success
+          gh run download "$GITHUB_RUN_ID" --repo "$repo" --name AtomDL-windows-x64 --dir dist
+          gh run download "$run_id" --repo "$repo" --name AtomDL-screenshots --dir screenshots
+          (cd screenshots && zip -q ../AtomDL-screenshots.zip ./*.png)
+          gh release create v0.3.0 dist/AtomDL.exe AtomDL-screenshots.zip --repo "$repo" --target "$GITHUB_SHA" --title "AtomDL v0.3.0 - Native ESENT persistence" --notes "Native ESENT download catalog, indexed queries, transactions, dedicated storage thread, binary local mailslots, persistent Add URL and Remove, cross-process persistence and crash-recovery experiments, 10k/100k record benchmarks, external GUI integration and database-backed screenshots. Actual file transfers are not implemented. See docs/experiments/esent.md for results. Published after the Windows build and tests and independent screenshot workflow pass."
