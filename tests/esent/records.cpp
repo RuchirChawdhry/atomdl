@@ -85,6 +85,24 @@ void TestGet(EsentDatabase& database)
     std::cout << "retrieved=3 exact_round_trip=passed nulls=passed missing=passed long_text=passed\n";
 }
 
+void TestEnumerate(EsentDatabase& database)
+{
+    DownloadStore store(database);
+    Require(store.Enumerate().empty(), "Empty catalog");
+    std::vector<DownloadRecord> expected;
+    for (int index = 0; index < 5; ++index)
+    {
+        DownloadRecord record = Sample();
+        record.filename = L"record-" + std::to_wstring(index) + L".zip";
+        record.id = store.Insert(record);
+        expected.push_back(record);
+    }
+    Require(store.Enumerate() == expected, "Primary cursor traversal");
+    Require(store.Get(expected[2].id) == expected[2], "Seek after enumeration");
+    Require(store.Enumerate() == expected, "Enumeration after seek");
+    std::cout << "enumerated=5 empty=passed exact_order=passed cursor_reuse=passed\n";
+}
+
 int main(int argc, char** argv)
 {
     try
@@ -98,6 +116,8 @@ int main(int argc, char** argv)
             TestInsert(database);
         else if (scenario == "get")
             TestGet(database);
+        else if (scenario == "enumerate")
+            TestEnumerate(database);
         else
             throw std::runtime_error("Unknown test");
         database.Close();

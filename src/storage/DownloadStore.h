@@ -3,6 +3,7 @@
 #include "DownloadRecord.h"
 #include <array>
 #include <optional>
+#include <vector>
 
 namespace storage
 {
@@ -16,6 +17,7 @@ public:
 
     std::int32_t Insert(const DownloadRecord& record);
     std::optional<DownloadRecord> Get(std::int32_t id);
+    std::vector<DownloadRecord> Enumerate();
 
 private:
     enum Column : std::size_t { Id, Url, Filename, DestinationPath, Status, TotalBytes,
@@ -26,6 +28,7 @@ private:
 
     bool Seek(std::int32_t id);
     DownloadRecord Read();
+    std::vector<DownloadRecord> ReadAll(JET_ERR position, long direction);
     std::wstring ReadText(Column column);
     template<class T> T ReadValue(Column column);
     template<class T> std::optional<T> ReadOptional(Column column);

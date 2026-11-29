@@ -154,9 +154,9 @@ std::wstring DownloadStore::ReadText(Column column)
     unsigned long bytes = 0;
     const JET_ERR result = JetRetrieveColumn(session, table, columns[column],
                                              nullptr, 0, &bytes, 0, nullptr);
+    CheckJet(result, "Get text length");
     if (result == JET_wrnColumnNull || bytes == 0)
         return {};
-    CheckJet(result, "Get text length");
     std::wstring text(bytes / sizeof(wchar_t), L'\0');
     CheckJet(JetRetrieveColumn(session, table, columns[column], text.data(),
                               bytes, nullptr, 0, nullptr), "Retrieve Unicode text");
@@ -189,5 +189,26 @@ std::optional<DownloadRecord> DownloadStore::Get(std::int32_t id)
         record = Read();
     transaction.Commit();
     return record;
+}
+std::vector<DownloadRecord> DownloadStore::ReadAll(JET_ERR position, long direction)
+{
+    std::vector<DownloadRecord> records;
+    while (position != JET_errNoCurrentRecord)
+    {
+        CheckJet(position, "Move download cursor");
+        records.push_back(Read());
+        position = JetMove(session, table, direction, 0);
+    }
+    return records;
+}
+
+std::vector<DownloadRecord> DownloadStore::Enumerate()
+{
+    Transaction transaction(session);
+    CheckJet(JetSetCurrentIndexA(session, table, nullptr), "Select primary index");
+    std::vector<DownloadRecord> records = ReadAll(
+        JetMove(session, table, JET_MoveFirst, 0), JET_MoveNext);
+    transaction.Commit();
+    return records;
 }
 }
