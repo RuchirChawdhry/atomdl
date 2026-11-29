@@ -17,6 +17,8 @@ target_link_libraries(AtomDL PRIVATE comctl32 shell32 uxtheme winhttp AtomDLStor
 target_compile_definitions(AtomDL PRIVATE UNICODE _UNICODE)
 target_compile_options(AtomDL PRIVATE /W4 /permissive- /utf-8)
 
+add_subdirectory(tools/atomInspector)
+
 option(BUILD_SCREENSHOTS "Build the native screenshot utility" ON)
 if(BUILD_SCREENSHOTS)
     add_subdirectory(tools/screenshots)
