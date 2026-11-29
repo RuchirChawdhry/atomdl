@@ -29,9 +29,13 @@ int main()
             job.Suspend();
             Require(job.State() == BG_JOB_STATE_SUSPENDED, "Suspend");
             job.SetPriority(BG_JOB_PRIORITY_HIGH);
+            const bits::Job::Metadata metadata = job.Inspect();
+            Require(metadata.state == BG_JOB_STATE_SUSPENDED &&
+                metadata.priority == BG_JOB_PRIORITY_HIGH && metadata.progress.FilesTotal == 1,
+                "Native job metadata");
             job.Cancel();
             Require(!std::filesystem::exists(directory.path / L"payload.bin"), "Cancelled file absent");
-            std::cout << "create_suspend_resume_priority_cancel=passed enumeration=passed guid_reopen=passed\n";
+            std::cout << "create_suspend_resume_priority_cancel=passed enumeration=passed guid_reopen=passed metadata=passed\n";
         }
         catch (...) { job.Native()->Cancel(); throw; }
         return 0;

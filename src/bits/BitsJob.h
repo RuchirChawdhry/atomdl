@@ -23,6 +23,18 @@ public:
     void Cancel();
     void Complete();
     void SetPriority(BG_JOB_PRIORITY priority);
+    struct Metadata
+    {
+        BG_JOB_STATE state{};
+        BG_JOB_PROGRESS progress{};
+        BG_JOB_TIMES times{};
+        BG_JOB_PRIORITY priority{};
+        ULONG errorCount = 0;
+        BG_ERROR_CONTEXT errorContext{};
+        HRESULT error = S_OK;
+        std::wstring errorDescription;
+    };
+    Metadata Inspect() const;
     GUID Id() const;
     BG_JOB_STATE State() const;
     IBackgroundCopyJob* Native() const { return job.Get(); }

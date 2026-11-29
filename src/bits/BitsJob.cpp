@@ -106,4 +106,27 @@ std::vector<Job::File> Job::Files() const
     }
     return files;
 }
+
+Job::Metadata Job::Inspect() const
+{
+    Metadata value;
+    value.state = State();
+    Check(job->GetProgress(&value.progress), "GetProgress");
+    Check(job->GetTimes(&value.times), "GetTimes");
+    Check(job->GetPriority(&value.priority), "GetPriority");
+    Check(job->GetErrorCount(&value.errorCount), "GetErrorCount");
+    if (value.state == BG_JOB_STATE_ERROR || value.state == BG_JOB_STATE_TRANSIENT_ERROR)
+    {
+        Microsoft::WRL::ComPtr<IBackgroundCopyError> error;
+        Check(job->GetError(error.GetAddressOf()), "GetError");
+        Check(error->GetError(&value.errorContext, &value.error), "Get native error");
+        LPWSTR description = nullptr;
+        if (SUCCEEDED(error->GetErrorDescription(GetUserDefaultUILanguage(), &description)))
+        {
+            value.errorDescription = description;
+            CoTaskMemFree(description);
+        }
+    }
+    return value;
+}
 }
