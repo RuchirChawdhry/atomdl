@@ -145,5 +145,42 @@
       "records": 10000,
       "repeats": 1
     }
+  ],
+  "E028": [
+    {
+      "profile": "default",
+      "records": 10000,
+      "repeats": 2
+    },
+    {
+      "profile": "commit-1",
+      "records": 10000,
+      "repeats": 2
+    },
+    {
+      "profile": "commit-10",
+      "records": 10000,
+      "repeats": 2
+    },
+    {
+      "profile": "commit-100",
+      "records": 10000,
+      "repeats": 2
+    },
+    {
+      "profile": "commit-1000",
+      "records": 10000,
+      "repeats": 2
+    },
+    {
+      "profile": "commit-lazy",
+      "records": 10000,
+      "repeats": 2
+    },
+    {
+      "profile": "commit-mixed",
+      "records": 10000,
+      "repeats": 2
+    }
   ]
 }

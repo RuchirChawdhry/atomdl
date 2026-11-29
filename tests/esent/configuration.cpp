@@ -253,9 +253,15 @@ int Benchmark(const Profile& profile, int count, const DatabasePaths& paths)
                 record.dateModified += i + 1;
                 Require(store.Update(record), "Update");
             }
-            CheckJet(JetCommitTransaction(database.Session(), profile.lazy ? JET_bitCommitLazyFlush : 0), "Commit update batch");
+            CheckJet(JetCommitTransaction(database.Session(), (profile.lazy || profile.mixed) ? JET_bitCommitLazyFlush : 0), "Commit update batch");
         }
         Rate("updates", profile.updates, Ms(start));
+        if (profile.mixed)
+        {
+            const std::int32_t marker = store.Insert(PersistentSample(0));
+            Require(store.Delete(marker), "Durable catalog mutation");
+            std::cout << "mixed_durable_catalog=passed\n";
+        }
         Require(store.Get(ids[(profile.updates - 1) % count])->downloadedBytes == profile.updates, "Updated value");
         Memory("after_update");
         Dump("after_workload", database.Session());
@@ -273,6 +279,26 @@ int CrashChild(const Profile& profile, const wchar_t* root, const wchar_t* event
     Require(event != nullptr, "Open crash event");
     EsentDatabase database(DatabasePaths::Create(root));
     storage::DownloadStore store(database);
+    if (profile.lazy || profile.mixed)
+    {
+        auto first = store.Enumerate().front();
+        const std::int64_t prior = first.downloadedBytes;
+        for (int offset = 0; offset < 1000; offset += profile.batch)
+        {
+            CheckJet(JetBeginTransaction(database.Session()), "Crash progress batch");
+            for (int i = offset; i < (std::min)(offset + profile.batch, 1000); ++i)
+            {
+                first.downloadedBytes = 2000000 + i;
+                Require(store.Update(first), "Crash progress update");
+            }
+            CheckJet(JetCommitTransaction(database.Session(), JET_bitCommitLazyFlush), "Crash lazy commit");
+        }
+        std::cout << "lazy_before=" << prior << " lazy_last_attempt=2000999\n";
+        Require(SetEvent(event) != FALSE, "Signal lazy commit");
+        CloseHandle(event);
+        Sleep(INFINITE);
+        return 1;
+    }
     storage::DownloadRecord marker = PersistentSample(0);
     marker.id = store.Insert(marker);
     storage::StorageTransaction pending(database.Session());
@@ -286,7 +312,7 @@ int CrashChild(const Profile& profile, const wchar_t* root, const wchar_t* event
     return 1;
 }
 
-void Recovery(const wchar_t* executable, const std::string& name, const DatabasePaths& paths, int count)
+void Recovery(const wchar_t* executable, const std::string& name, const DatabasePaths& paths, int count, const Profile& profile)
 {
     const std::wstring eventName = L"Local\\AtomDL-ConfigRecovery-" + std::to_wstring(GetCurrentProcessId());
     HANDLE event = CreateEventW(nullptr, TRUE, FALSE, eventName.c_str());
@@ -304,13 +330,23 @@ void Recovery(const wchar_t* executable, const std::string& name, const Database
     {
         storage::DownloadStore store(database);
         const auto records = store.Enumerate();
+        if (profile.lazy || profile.mixed)
+        {
+            Require(records.size() == static_cast<std::size_t>(count), "Lazy recovery catalog count");
+            const auto value = records.front().downloadedBytes;
+            Require(value == 1 || (value >= 2000000 && value <= 2000999), "Recovered progress value");
+            std::cout << "lazy_recovered_value=" << value << " lazy_last_attempt=2000999\n";
+        }
+        else
+        {
         Require(records.size() == static_cast<std::size_t>(count + 1), "Recovery catalog count");
         storage::DownloadRecord expected = PersistentSample(0);
         expected.id = records.back().id;
         Require(records.back() == expected, "Durable marker and rollback");
+        }
     }
     database.Close();
-    std::cout << "recovery_open_ms=" << openMs << " committed_survived=1 pending_rolled_back=1\n";
+    std::cout << "recovery_open_ms=" << openMs << (profile.lazy || profile.mixed ? " lazy_process_recovery=1\n" : " committed_survived=1 pending_rolled_back=1\n");
     Footprint(paths.root, "recovered");
 }
 
@@ -345,7 +381,7 @@ int wmain(int argc, wchar_t** argv)
         if (result == 0)
         {
             if (profile.recovery)
-                Recovery(argv[0], name, paths, count);
+                Recovery(argv[0], name, paths, count, profile);
             std::cout << "outcome=passed\n";
         }
         return result;

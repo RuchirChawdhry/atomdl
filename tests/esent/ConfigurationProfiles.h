@@ -18,6 +18,7 @@ struct Profile
     int updates = 1000;
     int batch = 1;
     bool lazy = false;
+    bool mixed = false;
     bool recovery = false;
 };
 
@@ -63,6 +64,21 @@ inline Profile Configuration(const std::string& name)
         profile.updates = 1000000;
         profile.batch = 1000;
         profile.recovery = true;
+        return profile;
+    }
+    if (name.starts_with("commit-"))
+    {
+        profile.recovery = true;
+        const std::string mode = name.substr(7);
+        if (mode == "lazy")
+            profile.lazy = true;
+        else if (mode == "mixed")
+        {
+            profile.batch = 100;
+            profile.mixed = true;
+        }
+        else
+            profile.batch = std::stoi(mode);
         return profile;
     }
     throw std::runtime_error("Unknown configuration: " + name);
