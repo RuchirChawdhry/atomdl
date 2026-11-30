@@ -28,7 +28,7 @@ public:
     void ConnectCatalog(const std::wstring& slot, bool enableBits = false);
     int AdvanceCatalogTest();
     void PublishEndpoints();
-    void SetStateObserver(std::wstring slot) { stateObserver = std::move(slot); }
+    void SetStateObserver(const std::wstring& slot) { stateObserver.emplace(slot.c_str()); }
 
 protected:
     afx_msg void OnContextMenu(CWnd* window, CPoint point);
@@ -73,6 +73,7 @@ private:
     void RequestCatalog();
     void SendStorage(const ipc::StorageCommand& command);
     std::wstring storageSlot;
+    std::optional<ipc::DatagramSender> storageSender;
     bool bitsEnabled = false;
     std::map<std::int32_t, storage::DownloadRecord> catalogRecords, incomingRecords;
     ipc::CatalogQuery catalogQuery;
@@ -82,7 +83,7 @@ private:
     std::uint32_t incomingActive = 0;
     void PublishNativeState();
     void NotifyNativeState();
-    std::wstring stateObserver;
+    std::optional<ipc::DatagramSender> stateObserver;
     std::uint64_t stateRevision = 0;
     bool propertiesReady = false;
     atoms::WindowProperties nativeProperties;

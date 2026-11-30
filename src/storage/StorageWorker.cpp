@@ -185,7 +185,7 @@ void ApplyBits(DownloadStore& store, const ipc::BitsEvent& event)
         SendBits(ipc::BitsOp::Finalize, record);
 }
 
-void Publish(DownloadStore& store, const std::wstring& output, const ipc::CatalogQuery& query)
+void Publish(DownloadStore& store, const ipc::DatagramSender& sender, const ipc::CatalogQuery& query)
 {
     const std::vector<DownloadRecord> all = store.Enumerate();
     std::vector<DownloadRecord> records = query.status
@@ -210,7 +210,6 @@ void Publish(DownloadStore& store, const std::wstring& output, const ipc::Catalo
         }
         records = std::move(ordered);
     }
-    ipc::DatagramSender sender(output.c_str());
     ipc::CatalogEvent event;
     event.query = query;
     event.total = static_cast<std::uint32_t>(all.size());
@@ -281,6 +280,8 @@ void StorageWorker::Run(const DatabasePaths& paths, std::promise<void> ready)
             DownloadStore store(database);
             ipc::DatagramMailbox mailbox;
             mailbox.Open(slot.c_str());
+            std::optional<ipc::DatagramSender> catalogSender;
+            if (!output.empty()) catalogSender.emplace(output.c_str());
             ipc::DatagramMailbox bitsEvents;
             if (useBits) bitsEvents.Open(ipc::BitsEventsSlot().c_str());
             ipc::DatagramMailbox winHttpEvents;
@@ -318,10 +319,10 @@ void StorageWorker::Run(const DatabasePaths& paths, std::promise<void> ready)
                                     {
                                         ipc::CatalogEvent changed = event;
                                         changed.query = query;
-                                        ipc::Send(output.c_str(), ipc::Encode(changed));
+                                        catalogSender->Write(ipc::Encode(changed));
                                     }
                                 }
-                                else Publish(store, output, query);
+                                else Publish(store, *catalogSender, query);
                             }
                         }
                     }
@@ -341,7 +342,7 @@ void StorageWorker::Run(const DatabasePaths& paths, std::promise<void> ready)
                                 ipc::CatalogEvent details;
                                 details.type = ipc::CatalogEventType::Properties;
                                 details.error = event.details;
-                                ipc::Send(output.c_str(), ipc::Encode(details));
+                                catalogSender->Write(ipc::Encode(details));
                             }
                             bitsEvents.Arm();
                             continue;
@@ -362,11 +363,11 @@ void StorageWorker::Run(const DatabasePaths& paths, std::promise<void> ready)
                                     changed.type = ipc::CatalogEventType::Changed;
                                     changed.query = query;
                                     changed.record = *after;
-                                    ipc::Send(output.c_str(), ipc::Encode(changed));
+                                    catalogSender->Write(ipc::Encode(changed));
                                 }
                             }
                             else
-                                Publish(store, output, query);
+                                Publish(store, *catalogSender, query);
                         }
                     }
                     catch (const std::exception& error) { OutputDebugStringA(error.what()); }
@@ -464,7 +465,7 @@ void StorageWorker::Run(const DatabasePaths& paths, std::promise<void> ready)
                     default: break;
                     }
                     if (!output.empty())
-                        Publish(store, output, query);
+                        Publish(store, *catalogSender, query);
                 }
                 catch (const std::exception& error)
                 {
@@ -475,7 +476,7 @@ void StorageWorker::Run(const DatabasePaths& paths, std::promise<void> ready)
                     event.type = ipc::CatalogEventType::Error;
                     event.query = query;
                     event.error.assign(detail.begin(), detail.end());
-                    ipc::Send(output.c_str(), ipc::Encode(event));
+                    catalogSender->Write(ipc::Encode(event));
                 }
                 mailbox.Arm();
             }
