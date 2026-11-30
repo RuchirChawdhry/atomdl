@@ -56,6 +56,7 @@ jobs:
             build/windows-x64/Release/AtomInspector.exe
             build/windows-x64/Release/TransferInspector.exe
             build/windows-x64/Release/transferExperiments.exe
+            build/windows-x64/Release/bitsOptimization.exe
             build/windows-x64/Release/transferAdvanced.exe
             build/windows-x64/Release/transferVideo.exe
             build/windows-x64/Release/transferProcesses.exe

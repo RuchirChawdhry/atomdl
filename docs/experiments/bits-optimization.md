@@ -1,0 +1,67 @@
+# BITS optimization — v0.6.1
+
+This revision retains native C++23/MFC and the existing BITS and WinHTTP adapters.
+The ordinary BITS fetch path waits on COM completion notifications and a cancellation
+event; periodic 20 ms polling is available only as a historical benchmark control.
+The persistent application download worker already used native callbacks and is not
+converted into a fetch-style ephemeral worker.
+
+## Profiles
+
+| Profile | Completion | Delivery |
+| --- | --- | --- |
+| bits_poll_final | 20 ms state checks | Complete, then read destination |
+| bits_callback_final | COM terminal notification | Complete, then read destination |
+| bits_poll_temp | 20 ms state checks | Read BITS temporary file, then cancel |
+| bits_callback_temp | COM terminal notification | Read BITS temporary file, then cancel |
+| winhttp | Native asynchronous callbacks | Incremental response |
+
+All BITS profiles use a GUID-named directory reserved for each request to avoid the
+filename-reuse race observed in v0.6. The polling control reproduces the completion
+strategy, not the old unsafe path allocator. The temporary mode reads only after
+the job is transferred and closes its handle before cancelling. It never presents
+a completed-file read as incremental streaming.
+
+## Experiments
+
+- O01: 20 callback transfers, four concurrent workers. Require actual terminal
+  notifications and one post-notification state query per request.
+- O02: compare finalized and temporary delivery for three 8 MiB files, and verify
+  a 4 KiB range read from the temporary file.
+- O03: three distant 64 KiB ranges within a 16 MiB resource, then repeat an
+  earlier range using the same native on-demand job. Verify exact bytes, reported
+  filled-range coverage, callbacks and no repeat transfer. The total reported
+  transferred bytes must remain below the original resource size.
+- O04: 1 KiB latency, 30 requests per profile per round, three rounds.
+- O05: 1,000 distinct 128-byte resources per profile, 16 workers.
+- O06: five 8 MiB requests per profile per round, three rounds.
+- Cancellation: cancel an active callback-driven job via stop token/native event.
+- AVI: use one on-demand BITS session for the index and four timestamp seeks
+  (including a repeat), compare pixels with the native AVI decoder.
+
+The on-demand session uses IBackgroundCopyJob5::SetProperty,
+IBackgroundCopyFile6::RequestFileRanges/GetFilledFileRanges,
+IBackgroundCopyCallback3::FileRangesTransferred and
+IBackgroundCopyFile3::GetTemporaryName. It is a read-only experimental range
+reader with one job per session, owned by its creating MTA thread. Incomplete
+sessions are cancelled on destruction; no partially populated file is finalized.
+
+## Methodology
+
+Rotate profiles between rounds and recreate identical endpoints. Report
+median/p95/p99 latency, first delivery latency, elapsed time, throughput,
+client-and-fixture CPU time, peak process working set, callback count and state
+query count. A profile must return exact bytes. The working set is the process
+lifetime peak, not isolated per profile; CPU is not the total BITS service CPU.
+The benchmark is controlled loopback, not Internet throughput.
+
+No speedup is asserted until measured. See the [BITS optimization workflow](https://github.com/RuchirChawdhry/atomdl/actions/workflows/bits-optimization.yml)
+for raw logs and JSONL artifacts.
+
+## Reproduce
+
+```powershell
+cmake --preset windows-x64
+cmake --build --preset release --parallel --target bitsOptimization transferVideo
+ctest --preset release -V -R '^bitsopt\.'
+```
