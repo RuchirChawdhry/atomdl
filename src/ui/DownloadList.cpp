@@ -6,7 +6,7 @@
 
 namespace
 {
-constexpr int columnWidths[] = {190, 70, 90, 70, 72, 60, 100, 150, 250};
+constexpr int columnWidths[] = {190, 70, 90, 70, 72, 60, 100, 150, 250, 85};
 }
 
 bool DownloadList::CreateTable(CWnd* parent)
@@ -16,9 +16,9 @@ bool DownloadList::CreateTable(CWnd* parent)
         return false;
     SetExtendedStyle(LVS_EX_FULLROWSELECT | LVS_EX_HEADERDRAGDROP | LVS_EX_DOUBLEBUFFER | LVS_EX_LABELTIP);
     const wchar_t* labels[] = {L"Filename", L"Size", L"Downloaded", L"Progress",
-        L"Speed", L"ETA", L"Status", L"Date added", L"URL"};
+        L"Speed", L"ETA", L"Status", L"Date added", L"URL", L"Engine"};
     for (int i = 0; i < static_cast<int>(_countof(labels)); ++i)
-        InsertColumn(i, labels[i], i >= 1 && i <= 5 ? LVCFMT_RIGHT : LVCFMT_LEFT, i < 7 ? columnWidths[i] : 0);
+        InsertColumn(i, labels[i], i >= 1 && i <= 5 ? LVCFMT_RIGHT : LVCFMT_LEFT, (i < 7 || i == 9) ? columnWidths[i] : 0);
     SHFILEINFOW info{};
     const HIMAGELIST shellImages = reinterpret_cast<HIMAGELIST>(SHGetFileInfoW(
         L"file", FILE_ATTRIBUTE_NORMAL, &info, sizeof(info),
@@ -129,7 +129,7 @@ void DownloadList::Refresh()
         const int row = InsertItem(GetItemCount(), record.cells[0], info.iIcon);
         const DWORD_PTR identity = catalog ? static_cast<DWORD_PTR>(record.id) : static_cast<DWORD_PTR>(index);
         SetItemData(row, identity);
-        for (int column = 1; column < 9; ++column)
+        for (int column = 1; column < 10; ++column)
             SetItemText(row, column, record.cells[column]);
         if (std::find(selected.begin(), selected.end(), identity) != selected.end())
             SetItemState(row, LVIS_SELECTED, LVIS_SELECTED);
@@ -180,7 +180,7 @@ void DownloadList::UpdateCatalogRecord(const DownloadRecord& record)
     info.lParam = static_cast<LPARAM>(record.id);
     const int row = FindItem(&info);
     if (row < 0) return;
-    for (int column = 0; column < 9; ++column)
+    for (int column = 0; column < 10; ++column)
         if (GetItemText(row, column) != record.cells[column])
             SetItemText(row, column, record.cells[column]);
 }

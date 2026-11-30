@@ -365,7 +365,7 @@ bool MainFrame::TestInterface()
     if (::GetMenuItemCount(::GetMenu(GetSafeHwnd())) != 5 ||
         downloadToolbar.GetToolBarCtrl().GetButtonCount() != 7 ||
         viewToolbar.GetToolBarCtrl().GetButtonCount() != 4 ||
-        categories.GetCount() != 7 || downloads.GetHeaderCtrl()->GetItemCount() != 9 ||
+        categories.GetCount() != 7 || downloads.GetHeaderCtrl()->GetItemCount() != 10 ||
         downloads.GetItemCount() != 7)
         return false;
     downloads.SortBy(1);
@@ -573,7 +573,8 @@ bool MainFrame::CanCommand(UINT id) const
         {
             const auto found = catalogRecords.find(static_cast<std::int32_t>(
                 downloads.GetItemData(downloads.GetNextSelectedItem(position))));
-            if (found != catalogRecords.end() && found->second.bitsJobId &&
+            if (found != catalogRecords.end() &&
+                (found->second.bitsJobId || (found->second.engine == transfer::Engine::WinHttp && found->second.dateStarted)) &&
                 found->second.status != DownloadStatus::Completed && found->second.status != DownloadStatus::Cancelled)
                 return false;
         }
@@ -582,6 +583,22 @@ bool MainFrame::CanCommand(UINT id) const
     if (!bitsEnabled) return false;
     const auto record = SelectedRecord();
     if (!record) return false;
+    if (record->engine == transfer::Engine::WinHttp)
+    {
+        switch (id)
+        {
+        case ID_DOWNLOAD_START: return record->status == DownloadStatus::Queued || record->status == DownloadStatus::Paused;
+        case ID_DOWNLOAD_PAUSE: return record->status == DownloadStatus::Downloading;
+        case ID_DOWNLOAD_STOP: return record->status == DownloadStatus::Downloading || record->status == DownloadStatus::Paused ||
+            record->status == DownloadStatus::Failed;
+        case ID_DOWNLOAD_RETRY: return (record->status == DownloadStatus::Failed || record->status == DownloadStatus::Cancelled) &&
+            !record->destinationPath.empty();
+        case ID_DOWNLOAD_PROPERTIES: return true;
+        case ID_DOWNLOAD_OPEN:
+        case ID_DOWNLOAD_FOLDER: return record->status == DownloadStatus::Completed && !record->destinationPath.empty();
+        default: return false;
+        }
+    }
     if (id == ID_DOWNLOAD_START)
         return (!record->bitsJobId && !record->dateStarted && record->status == DownloadStatus::Queued) ||
             (record->bitsJobId && record->status == DownloadStatus::Paused);
@@ -607,7 +624,7 @@ void MainFrame::OnStart()
 {
     if (!CanCommand(ID_DOWNLOAD_START)) return;
     storage::DownloadRecord record = *SelectedRecord();
-    if (record.bitsJobId)
+    if (record.bitsJobId || (record.engine == transfer::Engine::WinHttp && record.status == DownloadStatus::Paused))
     {
         SendSelected(ipc::StorageOp::ResumeBits);
         return;
@@ -752,6 +769,12 @@ void MainFrame::OnProperties()
     std::wstring text = L"Filename: " + record->filename + L"\r\nURL: " + record->url +
         L"\r\nDestination: " + record->destinationPath + L"\r\nBytes transferred: " +
         std::to_wstring(record->downloadedBytes);
+    text += L"\r\nEngine: " + std::wstring(record->engine == transfer::Engine::WinHttp ? L"WinHTTP" : L"BITS");
+    if (record->engine == transfer::Engine::WinHttp)
+    {
+        ShowProperties(text);
+        return;
+    }
     if (record->bitsJobId)
     {
         wchar_t guid[40]{};

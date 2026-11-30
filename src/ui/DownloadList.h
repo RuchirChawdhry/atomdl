@@ -8,7 +8,7 @@
 
 struct DownloadRecord
 {
-    std::array<CString, 9> cells;
+    std::array<CString, 10> cells;
     std::array<std::uint64_t, 5> numeric{};
     Category category = Category::Queued;
     std::int32_t id = 0;

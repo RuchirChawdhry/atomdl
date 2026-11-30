@@ -11,6 +11,7 @@ public:
     const storage::DownloadRecord& Record() const { return record; }
 
 protected:
+    BOOL OnInitDialog() override;
     void OnOK() override;
 
 private:
