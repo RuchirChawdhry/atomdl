@@ -30,6 +30,8 @@ struct DownloadRecord
     transfer::Engine engine = transfer::Engine::Bits;
 
     std::wstring winHttpValidator;
+    std::uint8_t winHttpSegments = 1;
+    std::int64_t winHttpBytesPerSecond = 0;
 
     bool operator==(const DownloadRecord&) const = default;
 };

@@ -72,6 +72,42 @@ void WinHttpWorker::Download(storage::DownloadRecord record, std::atomic<Control
     record.dateModified = Now();
     try
     {
+        if (record.winHttpSegments > 1)
+        {
+            // A segmented file has holes until all ranges complete. Never use its
+            // aggregate byte count as a sequential resume checkpoint.
+            std::filesystem::remove(part);
+            record.downloadedBytes = 0;
+            record.totalBytes.reset();
+            record.winHttpValidator.clear();
+            Request request;
+            request.url = record.url;
+            request.noProxy = record.url.starts_with(L"http://127.0.0.1:");
+            request.stop = cancellation;
+            auto last = std::chrono::steady_clock::now();
+            const Response result = SegmentedDownload(request, part,
+                {record.winHttpSegments, static_cast<std::uint64_t>(record.winHttpBytesPerSecond)},
+                [&](std::uint64_t bytes, std::uint64_t total) {
+                    record.downloadedBytes = static_cast<std::int64_t>(bytes);
+                    record.totalBytes = static_cast<std::int64_t>(total);
+                    const auto now = std::chrono::steady_clock::now();
+                    if (now - last >= std::chrono::milliseconds(250))
+                    {
+                        record.dateModified = Now();
+                        Publish(record);
+                        last = now;
+                    }
+                });
+            if (control.load() != Control::Running) throw Interrupted{};
+            if (!MoveFileExW(part.c_str(), record.destinationPath.c_str(), MOVEFILE_WRITE_THROUGH))
+                throw std::runtime_error("Finalize segmented download");
+            record.downloadedBytes = static_cast<std::int64_t>(result.bytes);
+            record.totalBytes = record.downloadedBytes;
+            record.status = DownloadStatus::Completed;
+            record.dateCompleted = Now();
+        }
+        else
+        {
         std::uint64_t offset = 0;
         if (record.totalBytes && record.downloadedBytes > 0 && !record.winHttpValidator.empty() &&
             record.winHttpValidator.front() == L'"' && std::filesystem::is_regular_file(part))
@@ -84,6 +120,7 @@ void WinHttpWorker::Download(storage::DownloadRecord record, std::atomic<Control
         request.url = record.url;
         request.noProxy = record.url.starts_with(L"http://127.0.0.1:");
         request.timeoutMs = 15000;
+        request.bytesPerSecond = static_cast<std::uint64_t>(record.winHttpBytesPerSecond);
         request.stop = cancellation;
         if (offset)
         {
@@ -141,6 +178,7 @@ void WinHttpWorker::Download(storage::DownloadRecord record, std::atomic<Control
         record.totalBytes = record.downloadedBytes;
         record.status = DownloadStatus::Completed;
         record.dateCompleted = Now();
+        }
     }
     catch (const Interrupted&)
     {
@@ -154,7 +192,7 @@ void WinHttpWorker::Download(storage::DownloadRecord record, std::atomic<Control
             action == Control::Pause ? DownloadStatus::Paused : DownloadStatus::Failed;
         if (record.status == DownloadStatus::Failed) record.errorCode = E_FAIL;
     }
-    if (record.status == DownloadStatus::Cancelled)
+    if (record.status == DownloadStatus::Cancelled || (record.winHttpSegments > 1 && record.status != DownloadStatus::Completed))
     {
         std::error_code error;
         std::filesystem::remove(part, error);

@@ -71,7 +71,7 @@ bool MainFrame::CreateControls(bool demonstration)
     nativeProperties.Identify(downloads.GetSafeHwnd(), L"AtomDL.DownloadList");
     nativeProperties.Identify(downloads.GetHeaderCtrl()->GetSafeHwnd(), L"AtomDL.DownloadHeader");
 
-    nativeProperties.Set(GetSafeHwnd(), L"AtomDL.SchemaVersion", 3);
+    nativeProperties.Set(GetSafeHwnd(), L"AtomDL.SchemaVersion", 4);
     nativeProperties.Set(GetSafeHwnd(), L"AtomDL.DemoMode", demonstration);
     nativeProperties.Set(GetSafeHwnd(), L"AtomDL.ProcessId", GetCurrentProcessId());
     statusBar.ShowProgress(demonstration);
@@ -772,6 +772,7 @@ void MainFrame::OnProperties()
     text += L"\r\nEngine: " + std::wstring(record->engine == transfer::Engine::WinHttp ? L"WinHTTP" : L"BITS");
     if (record->engine == transfer::Engine::WinHttp)
     {
+        text += L"\r\nSegments: " + std::to_wstring(record->winHttpSegments) + L"\r\nBandwidth cap (bytes/s; 0 unlimited): " + std::to_wstring(record->winHttpBytesPerSecond);
         ShowProperties(text);
         return;
     }
