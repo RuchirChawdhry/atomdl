@@ -7,6 +7,11 @@ on:
       - 'tools/fixtures/**'
       - '.github/workflows/transfer-experiments.yml'
   workflow_dispatch:
+    inputs:
+      protocol_url:
+        description: HTTPS resource for real HTTP/2 and HTTP/3 negotiation (optional)
+        required: false
+        type: string
 permissions:
   contents: read
 concurrency:
@@ -14,6 +19,56 @@ concurrency:
   cancel-in-progress: true
 jobs:
   experiments:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - profile: capabilities
+            filter: '^transfer\.(E03|E07_video|E09|E10|E15|E16|E17|E18|E19|E21|E22|E23|E24|E25|E26|throttle): windows-2022
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - run: cmake --preset windows-x64 -DBUILD_SCREENSHOTS=OFF
+      - run: cmake --build --preset release --parallel --target transferExperiments transferVideo transferAdvanced
+      - name: Run focused native experiments
+        shell: pwsh
+        run: |
+          ctest --preset release -V -R '${{ matrix.filter }}' | Tee-Object -FilePath transfer-results.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Probe external HTTP protocol negotiation
+        if: matrix.profile == 'capabilities' && github.event_name == 'workflow_dispatch' && inputs.protocol_url != ''
+        env:
+          PROTOCOL_URL: ${{ inputs.protocol_url }}
+        shell: pwsh
+        run: |
+          & ./build/windows-x64/Release/transferAdvanced.exe protocol $env:PROTOCOL_URL | Tee-Object -FilePath protocol-results.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: transfer-results-${{ matrix.profile }}
+          path: |
+            transfer-results.log
+            protocol-results.log
+
+          - profile: stress
+            filter: '^transfer\.E20: windows-2022
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - run: cmake --preset windows-x64 -DBUILD_SCREENSHOTS=OFF
+      - run: cmake --build --preset release --parallel --target transferExperiments transferVideo transferAdvanced
+      - name: Run focused native experiments
+        shell: pwsh
+        run: |
+          ctest --preset release -V -R '^transfer\.(E03|E07_video|E09|E10|E1[5-9]|E2[0-6]|throttle)$' | Tee-Object -FilePath transfer-results.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: transfer-results
+          path: transfer-results.log
+
     runs-on: windows-2022
     timeout-minutes: 25
     steps:
