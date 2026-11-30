@@ -1,4 +1,4 @@
-#include <windows.h>
+#include <afxres.h>
 #include "resource.h"
 
 VS_VERSION_INFO VERSIONINFO
@@ -134,3 +134,7 @@ BEGIN
     EDITTEXT IDC_BITS_DETAILS, 7, 7, 326, 211, ES_MULTILINE | ES_AUTOVSCROLL | ES_READONLY | WS_VSCROLL | WS_TABSTOP
     DEFPUSHBUTTON "Close", IDOK, 283, 224, 50, 14
 END
+
+// Standard resources required by the statically linked MFC Feature Pack.
+#include <afxres.rc>
+#include <afxribbon.rc>
