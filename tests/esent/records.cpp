@@ -73,6 +73,7 @@ void TestGet(EsentDatabase& database)
     Require(!store.Get(-1), "Missing primary key");
 
     DownloadRecord unknown = Sample();
+    unknown.engine = transfer::Engine::WinHttp;
     unknown.totalBytes.reset();
     unknown.downloadedBytes = 0;
     unknown.destinationPath.clear();

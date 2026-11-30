@@ -1,5 +1,6 @@
 #pragma once
 #include "Schema.h"
+#include "../transfer/Engine.h"
 #include <optional>
 #include <string>
 
@@ -25,6 +26,8 @@ struct DownloadRecord
     std::optional<std::uint8_t> bitsPriority;
     std::optional<std::int32_t> bitsErrorContext;
     std::optional<std::int32_t> bitsErrorCount;
+
+    transfer::Engine engine = transfer::Engine::Bits;
 
     bool operator==(const DownloadRecord&) const = default;
 };

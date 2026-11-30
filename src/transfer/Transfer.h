@@ -1,4 +1,5 @@
 #pragma once
+#include "Engine.h"
 #include <cstdint>
 #include <functional>
 #include <optional>
@@ -9,7 +10,6 @@
 
 namespace transfer
 {
-enum class Engine { Bits, WinHttp };
 struct Range { std::uint64_t offset; std::uint64_t length; };
 struct Request
 {

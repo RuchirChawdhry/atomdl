@@ -43,7 +43,7 @@ void VerifySchema(EsentDatabase& database)
         {"ErrorCode", JET_coltypLong, 0, 0},
         {"BitsJobId", JET_coltypGUID, 0, 0}, {"BitsState", JET_coltypLong, 0, 0},
         {"BitsPriority", JET_coltypUnsignedByte, 0, 0}, {"BitsErrorContext", JET_coltypLong, 0, 0},
-        {"BitsErrorCount", JET_coltypLong, 0, 0}};
+        {"BitsErrorCount", JET_coltypLong, 0, 0}, {"Engine", JET_coltypUnsignedByte, 0, 0}};
     for (const ExpectedColumn& column : downloads)
         VerifyColumn(session, table, column);
     const char* indexes[] = {"Primary", "ByStatus", "ByDateAdded", "BySize", "ByDownloaded", "ByBitsJobId"};
@@ -61,7 +61,7 @@ void VerifySchema(EsentDatabase& database)
     CheckJet(JetRetrieveColumn(session, table, key, name, sizeof(name), &nameBytes, 0, nullptr), "Read metadata key");
     CheckJet(JetRetrieveColumn(session, table, value, version, sizeof(version), &versionBytes, 0, nullptr), "Read metadata value");
     if (std::wstring_view(name, nameBytes / sizeof(wchar_t)) != L"SchemaVersion" ||
-        std::wstring_view(version, versionBytes / sizeof(wchar_t)) != L"2" ||
+        std::wstring_view(version, versionBytes / sizeof(wchar_t)) != L"3" ||
         JetMove(session, table, JET_MoveNext, 0) != JET_errNoCurrentRecord)
         throw std::runtime_error("Unexpected schema metadata");
     CheckJet(JetCloseTable(session, table), "Close Metadata");
@@ -87,7 +87,7 @@ int main()
             JET_TABLEID table = JET_tableidNil;
             CheckJet(JetOpenTableA(session, database.Handle(), "Downloads", nullptr, 0, 0, &table), "Open legacy downloads");
             CheckJet(JetDeleteIndexA(session, table, "ByBitsJobId"), "Delete v2 index");
-            const char* names[] = {"BitsJobId", "BitsState", "BitsPriority", "BitsErrorContext", "BitsErrorCount"};
+            const char* names[] = {"BitsJobId", "BitsState", "BitsPriority", "BitsErrorContext", "BitsErrorCount", "Engine"};
             for (const char* name : names)
                 CheckJet(JetDeleteColumnA(session, table, name), "Delete v2 column");
             CheckJet(JetCloseTable(session, table), "Close legacy downloads");
@@ -126,7 +126,7 @@ int main()
             }
             database.Close();
         }
-        std::cout << "tables=2 download_columns=17 metadata_columns=2 schema_version=2 download_indexes=6 legacy_migration=passed guid_roundtrip=passed reopen=passed\n";
+        std::cout << "tables=2 download_columns=18 metadata_columns=2 schema_version=3 download_indexes=6 legacy_migration=passed guid_roundtrip=passed reopen=passed\n";
         return 0;
     }
     catch (const std::exception& error)
