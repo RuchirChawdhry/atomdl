@@ -10,16 +10,17 @@
 #include <vector>
 #include <cstdint>
 #include <cctype>
+#include <utility>
 
 // Deterministic loopback server for BITS. No external network or software.
 class HttpServer final
 {
 public:
     explicit HttpServer(std::size_t bytes = 1024 * 1024, DWORD delay = 0)
-        : payload(bytes), delay(delay)
+        : HttpServer(Generate(bytes), delay) {}
+    explicit HttpServer(std::vector<char> bytes, DWORD delay = 0)
+        : payload(std::move(bytes)), delay(delay)
     {
-        for (std::size_t i = 0; i < bytes; ++i)
-            payload[i] = static_cast<char>((i * 31 + 17) % 251);
         WSADATA data{};
         if (WSAStartup(MAKEWORD(2, 2), &data))
             throw std::runtime_error("WSAStartup");
@@ -57,6 +58,14 @@ public:
     std::atomic<unsigned> heads{0}, gets{0}, ranges{0}, activeGets{0}, peakGets{0}, interruptions{0};
 
 private:
+    static std::vector<char> Generate(std::size_t bytes)
+    {
+        std::vector<char> result(bytes);
+        for (std::size_t i = 0; i < bytes; ++i)
+            result[i] = static_cast<char>((i * 31 + 17) % 251);
+        return result;
+    }
+
     static bool Send(SOCKET client, const char* bytes, std::size_t length)
     {
         while (length)
@@ -118,6 +127,30 @@ private:
         std::string lower = request;
         std::transform(lower.begin(), lower.end(), lower.begin(),
             [](unsigned char c) { return static_cast<char>(tolower(c)); });
+        if (request.find(" /auth ") != std::string::npos &&
+            lower.find("\r\nauthorization: bearer atomdl-fixture\r\n") == std::string::npos)
+        {
+            const std::string response = "HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Bearer\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+            Send(client, response.data(), response.size());
+            return;
+        }
+        if (request.starts_with("POST ") && request.find(" /echo ") != std::string::npos)
+        {
+            const std::size_t field = lower.find("\r\ncontent-length:");
+            if (field == std::string::npos) return;
+            const std::size_t length = std::stoull(lower.substr(field + 17));
+            if (length > 1024 * 1024) return;
+            const std::size_t offset = request.find("\r\n\r\n") + 4;
+            while (request.size() - offset < length)
+            {
+                const int received = recv(client, buffer, sizeof(buffer), 0);
+                if (received <= 0) return;
+                request.append(buffer, received);
+            }
+            const std::string response = "HTTP/1.1 200 OK\r\nContent-Length: " + std::to_string(length) + "\r\nConnection: close\r\n\r\n";
+            if (Send(client, response.data(), response.size())) Send(client, request.data() + offset, length);
+            return;
+        }
         std::size_t first = 0, last = payload.size() - 1;
         const std::size_t range = lower.find("\r\nrange: bytes=");
         const bool partial = range != std::string::npos && !noRange && !dynamic;
