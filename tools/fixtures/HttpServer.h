@@ -11,6 +11,8 @@
 #include <cstdint>
 #include <cctype>
 #include <utility>
+#include <mutex>
+#include <sstream>
 
 // Deterministic loopback server for BITS. No external network or software.
 class HttpServer final
@@ -55,7 +57,7 @@ public:
     }
 
     const std::vector<char>& Payload() const { return payload; }
-    std::atomic<unsigned> heads{0}, gets{0}, ranges{0}, activeGets{0}, peakGets{0}, interruptions{0};
+    std::atomic<unsigned> heads{0}, gets{0}, ranges{0}, activeGets{0}, peakGets{0}, interruptions{0}, changes{0}, uploads{0}, accepted{0};
 
 private:
     static std::vector<char> Generate(std::size_t bytes)
@@ -86,6 +88,7 @@ private:
             SOCKET client = accept(listener, nullptr, nullptr);
             if (client == INVALID_SOCKET)
                 break;
+            ++accepted;
             DWORD timeout = 2000;
             setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char*>(&timeout), sizeof(timeout));
             setsockopt(client, SOL_SOCKET, SO_SNDTIMEO, reinterpret_cast<const char*>(&timeout), sizeof(timeout));
@@ -127,6 +130,90 @@ private:
         std::string lower = request;
         std::transform(lower.begin(), lower.end(), lower.begin(),
             [](unsigned char c) { return static_cast<char>(tolower(c)); });
+        const auto field = [&lower, &request](const std::string& key) {
+            const auto begin = lower.find("\r\n" + key + ":");
+            if (begin == std::string::npos) return std::string{};
+            const auto value = request.find_first_not_of(" \t", begin + key.size() + 3);
+            const auto end = request.find("\r\n", value);
+            return request.substr(value, end - value);
+        };
+        if (request.starts_with("BITS_POST "))
+        {
+            std::string packet = field("bits-packet-type");
+            std::transform(packet.begin(), packet.end(), packet.begin(), [](unsigned char c) { return static_cast<char>(tolower(c)); });
+            const std::string session = "{A70D1000-1357-4321-9876-123456789ABC}";
+            std::string response = "HTTP/1.1 200 OK\r\nBITS-Packet-Type: Ack\r\n";
+            if (packet == "create-session")
+            {
+                const std::string offered = field("bits-supported-protocol");
+                const auto first = offered.find('{');
+                const auto last = offered.find('}', first);
+                if (first == std::string::npos || last == std::string::npos) return;
+                std::lock_guard lock(uploadMutex);
+                uploaded.clear();
+                response += "BITS-Protocol: " + offered.substr(first, last - first + 1) +
+                    "\r\nBITS-Session-Id: " + session + "\r\nAccept-Encoding: Identity\r\n";
+            }
+            else if (packet == "fragment")
+            {
+                if (field("bits-session-id") != session) return;
+                const auto length = std::stoull(field("content-length"));
+                if (length > 1024 * 1024) return;
+                if (!field("expect").empty())
+                {
+                    const std::string interim = "HTTP/1.1 100 Continue\r\n\r\n";
+                    if (!Send(client, interim.data(), interim.size())) return;
+                }
+                const auto offset = request.find("\r\n\r\n") + 4;
+                while (request.size() - offset < length)
+                {
+                    const int received = recv(client, buffer, sizeof(buffer), 0);
+                    if (received <= 0) return;
+                    request.append(buffer, received);
+                }
+                const std::string contentRange = field("content-range");
+                std::istringstream range(contentRange);
+                std::string unit;
+                std::uint64_t first = 0, last = 0, total = 0;
+                char dash = 0, slash = 0;
+                if (!(range >> unit >> first >> dash >> last >> slash >> total) || dash != '-' || slash != '/' ||
+                    last < first || last - first + 1 != length || last >= total || total > 1024 * 1024) return;
+                std::lock_guard lock(uploadMutex);
+                if (first != uploaded.size()) return;
+                uploaded.insert(uploaded.end(), request.begin() + offset, request.begin() + offset + static_cast<std::size_t>(length));
+                response += "BITS-Session-Id: " + session + "\r\nBITS-Received-Content-Range: " + std::to_string(uploaded.size()) + "\r\n";
+                if (uploaded.size() == total)
+                {
+                    ++uploads;
+                    response += "BITS-Reply-URL: http://127.0.0.1:" + std::to_string(port) + "/bits-reply\r\n";
+                }
+            }
+            else if (packet == "close-session" || packet == "cancel-session")
+                response += "BITS-Session-Id: " + session + "\r\n";
+            else if (packet != "ping") return;
+            response += "Content-Length: 0\r\nConnection: close\r\n\r\n";
+            Send(client, response.data(), response.size());
+            return;
+        }
+        if (request.find(" /bits-reply ") != std::string::npos)
+        {
+            std::lock_guard lock(uploadMutex);
+            const std::string response = "HTTP/1.1 200 OK\r\nContent-Length: " + std::to_string(uploaded.size()) +
+                "\r\nLast-Modified: Wed, 01 Jan 2020 00:00:00 GMT\r\nAccept-Ranges: bytes\r\nConnection: close\r\n\r\n";
+            if (Send(client, response.data(), response.size()) && !head) Send(client, uploaded.data(), uploaded.size());
+            return;
+        }
+        if (request.find(" /rest ") != std::string::npos || request.find(" /rss ") != std::string::npos)
+        {
+            const unsigned version = head ? changes.load() : ++changes;
+            const std::string body = request.find(" /rest ") != std::string::npos ?
+                "{\"version\":" + std::to_string(version) + "}" :
+                "<?xml version=\"1.0\"?><rss version=\"2.0\"><channel><title>AtomDL</title><link>http://example.org</link><description>Revision " +
+                std::to_string(version) + "</description></channel></rss>";
+            const std::string response = "HTTP/1.1 200 OK\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n";
+            if (Send(client, response.data(), response.size()) && !head) Send(client, body.data(), body.size());
+            return;
+        }
         if (request.find(" /auth ") != std::string::npos &&
             lower.find("\r\nauthorization: bearer atomdl-fixture\r\n") == std::string::npos)
         {
@@ -196,6 +283,8 @@ private:
         --activeGets;
     }
 
+    std::mutex uploadMutex;
+    std::vector<char> uploaded;
     std::vector<char> payload;
     DWORD delay;
     SOCKET listener = INVALID_SOCKET;

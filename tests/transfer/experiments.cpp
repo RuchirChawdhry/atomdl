@@ -125,11 +125,20 @@ int main(int argc, char** argv)
         }
         else if (id == "E03" || id == "E09")
         {
-            HttpServer server(Bytes(id == "E03" ? "{\"dynamic\":true}" :
-                "<?xml version=\"1.0\"?><rss version=\"2.0\"><channel><title>AtomDL</title><link>http://example.org</link><description>Fixture</description></channel></rss>"));
-            auto request = MakeRequest(server, L"/dynamic");
-            request.dynamic = true;
-            Both(id, request, server.Payload());
+            for (Engine engine : {Engine::Bits, Engine::WinHttp})
+            {
+                HttpServer server(1024);
+                auto request = MakeRequest(server, id == "E03" ? L"/rest" : L"/rss");
+                request.dynamic = true;
+                for (unsigned version = 1; version <= 3; ++version)
+                {
+                    const std::string expected = id == "E03" ? "{\"version\":" + std::to_string(version) + "}" :
+                        "<?xml version=\"1.0\"?><rss version=\"2.0\"><channel><title>AtomDL</title><link>http://example.org</link><description>Revision " +
+                        std::to_string(version) + "</description></channel></rss>";
+                    Run(engine, id, request, Bytes(expected));
+                }
+                Require(server.changes == 3, "Three changed responses");
+            }
         }
         else if (id == "E04")
         {
@@ -241,13 +250,10 @@ int main(int argc, char** argv)
             request.method = L"POST";
             request.body = Bytes("AtomDL echo");
             Run(Engine::WinHttp, id, request, request.body);
-            try { transfer::Fetch(Engine::Bits, request); }
-            catch (const std::invalid_argument& error)
-            {
-                std::cout << "BITS generic POST unsupported by adapter: " << error.what() << '\n';
-                return 0;
-            }
-            throw std::runtime_error("Expected unsupported generic BITS request body");
+            request.url = server.Url(L"/bits-upload");
+            request.bitsUploadReply = true;
+            Run(Engine::Bits, id, request, request.body);
+            Require(server.uploads == 1, "Native BITS upload completed");
         }
         else throw std::invalid_argument("Experiment not implemented");
         return 0;

@@ -34,12 +34,14 @@ struct ScopedJob
 }
 Response FetchBits(const Request& request, const Sink& sink, const HeaderSink& headers)
 {
-    if (!request.body.empty()) throw std::invalid_argument("BITS download jobs do not accept arbitrary request bodies");
+    if (!request.body.empty() && !request.bitsUploadReply) throw std::invalid_argument("BITS download jobs do not accept arbitrary request bodies");
+    if (request.bitsUploadReply && (request.body.empty() || request.range || request.dynamic))
+        throw std::invalid_argument("BITS upload-reply needs a nonempty body and no download options");
     bits::Manager manager;
     TemporaryFile file;
     ScopedJob scoped;
     GUID id{};
-    bits::Check(manager.Native()->CreateJob(L"AtomDL fetch", BG_JOB_TYPE_DOWNLOAD, &id, scoped.job.GetAddressOf()), "CreateJob");
+    bits::Check(manager.Native()->CreateJob(L"AtomDL fetch", request.bitsUploadReply ? BG_JOB_TYPE_UPLOAD_REPLY : BG_JOB_TYPE_DOWNLOAD, &id, scoped.job.GetAddressOf()), "CreateJob");
     IBackgroundCopyJob* job = scoped.job.Get();
     bits::Check(job->SetPriority(BG_JOB_PRIORITY_FOREGROUND), "SetPriority");
     if (request.noProxy) bits::Check(job->SetProxySettings(BG_JOB_PROXY_USAGE_NO_PROXY, nullptr, nullptr), "SetProxySettings");
@@ -57,11 +59,18 @@ Response FetchBits(const Request& request, const Sink& sink, const HeaderSink& h
         bits::Check(scoped.job.As(&options), "HTTP options");
         bits::Check(options->SetCustomHeaders(request.headers.c_str()), "SetCustomHeaders");
     }
-    if (request.method != L"GET")
+    if (!request.bitsUploadReply && request.method != L"GET")
     {
         Microsoft::WRL::ComPtr<IBackgroundCopyJobHttpOptions2> options;
         bits::Check(scoped.job.As(&options), "HTTP options2");
         bits::Check(options->SetHttpMethod(request.method.c_str()), "SetHttpMethod");
+    }
+    if (request.bitsUploadReply)
+    {
+        std::ofstream upload(file.path, std::ios::binary);
+        upload.write(request.body.data(), static_cast<std::streamsize>(request.body.size()));
+        upload.close();
+        if (!upload) throw std::runtime_error("Write BITS upload file");
     }
     if (request.range)
     {
@@ -87,10 +96,32 @@ Response FetchBits(const Request& request, const Sink& sink, const HeaderSink& h
             bits::Check(error->GetError(&context, &code), "Get native error");
             throw bits::Error(code, "BITS transfer");
         }
+        if (request.stop.stop_requested()) throw std::runtime_error("BITS request cancelled");
         if (GetTickCount64() - start >= request.timeoutMs) throw std::runtime_error("BITS transfer timed out");
         Sleep(20);
     }
     Response response;
+    if (request.bitsUploadReply)
+    {
+        Microsoft::WRL::ComPtr<IBackgroundCopyJob2> extended;
+        bits::Check(scoped.job.As(&extended), "Job2");
+        BYTE* data = nullptr;
+        ULONGLONG length = 0;
+        bits::Check(extended->GetReplyData(&data, &length), "GetReplyData");
+        const std::unique_ptr<BYTE, decltype(&CoTaskMemFree)> reply(data, CoTaskMemFree);
+        response.bytes = length;
+        response.contentLength = length;
+        if (headers) headers(response);
+        if (length)
+        {
+            const char* first = reinterpret_cast<const char*>(data);
+            if (sink) sink(std::span<const char>(first, static_cast<std::size_t>(length)));
+            else response.body.assign(first, first + length);
+        }
+        if (job->Complete() != S_OK) throw std::runtime_error("BITS upload-reply finalization");
+        scoped.completed = true;
+        return response;
+    }
     Microsoft::WRL::ComPtr<IEnumBackgroundCopyFiles> files;
     bits::Check(job->EnumFiles(files.GetAddressOf()), "EnumFiles");
     Microsoft::WRL::ComPtr<IBackgroundCopyFile> entry;

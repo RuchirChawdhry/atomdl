@@ -24,6 +24,7 @@ struct Request
     bool asynchronous = true;
     bool reuseSession = true;
     std::stop_token stop;
+    bool bitsUploadReply = false;
     bool dynamic = false;
     bool noProxy = false;
     unsigned timeoutMs = 30000;
