@@ -99,6 +99,29 @@ private:
         }
     }
 
+    void KeepAlive(SOCKET client, std::string request)
+    {
+        char buffer[4096];
+        while (!stopping)
+        {
+            const auto end = request.find("\r\n\r\n");
+            if (end == std::string::npos)
+            {
+                const int received = recv(client, buffer, sizeof(buffer), 0);
+                if (received <= 0) return;
+                request.append(buffer, received);
+                continue;
+            }
+            const std::string header = request.substr(0,end+4);
+            request.erase(0,end+4);
+            const bool head = header.starts_with("HEAD ");
+            if (head) ++heads; else ++gets;
+            const std::string response = "HTTP/1.1 200 OK\r\nContent-Length: " + std::to_string(payload.size()) +
+                "\r\nAccept-Ranges: bytes\r\nETag: \"atomdl-fixture\"\r\nLast-Modified: Wed, 01 Jan 2020 00:00:00 GMT\r\nConnection: keep-alive\r\n\r\n";
+            if (!Send(client,response.data(),response.size()) || (!head && !Send(client,payload.data(),payload.size()))) return;
+        }
+    }
+
     void Serve(SOCKET client)
     {
         std::string request;
@@ -111,6 +134,7 @@ private:
             request.append(buffer, received);
         }
         const bool head = request.starts_with("HEAD ");
+        if (request.find(" /keepalive ") != std::string::npos) { KeepAlive(client, request); return; }
         const bool dynamic = request.find(" /dynamic ") != std::string::npos;
         const bool noRange = request.find(" /no-range ") != std::string::npos;
         const bool interrupt = request.find(" /interrupt ") != std::string::npos;
@@ -212,6 +236,51 @@ private:
                 std::to_string(version) + "</description></channel></rss>";
             const std::string response = "HTTP/1.1 200 OK\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n";
             if (Send(client, response.data(), response.size()) && !head) Send(client, body.data(), body.size());
+            return;
+        }
+        if (request.find(" /conditional ") != std::string::npos && field("if-none-match") == "\"atomdl-fixture\"")
+        {
+            const std::string response = "HTTP/1.1 304 Not Modified\r\nETag: \"atomdl-fixture\"\r\nConnection: close\r\n\r\n";
+            Send(client, response.data(), response.size());
+            return;
+        }
+        if (request.find(" /chunked ") != std::string::npos)
+        {
+            const std::string response = "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n";
+            if (!Send(client, response.data(), response.size()) || head) return;
+            for (std::size_t i = 0; i < payload.size(); i += 4096)
+            {
+                const std::size_t size = (std::min)(std::size_t{4096}, payload.size() - i);
+                std::ostringstream header;
+                header << std::hex << size << "\r\n";
+                const std::string prefix = header.str();
+                if (!Send(client, prefix.data(), prefix.size()) || !Send(client, payload.data()+i, size) || !Send(client, "\r\n", 2)) return;
+            }
+            Send(client, "0\r\n\r\n", 5);
+            return;
+        }
+        if (request.find(" /sparse ") != std::string::npos)
+        {
+            constexpr std::uint64_t total = 100ULL * 1024 * 1024 * 1024;
+            std::uint64_t first = 0, last = total - 1;
+            const std::string requested = field("range");
+            const bool ranged = !requested.empty();
+            if (ranged)
+            {
+                const auto dash = requested.find('-');
+                first = std::stoull(requested.substr(6, dash - 6));
+                if (dash + 1 < requested.size()) last = std::stoull(requested.substr(dash + 1));
+            }
+            if (first > last || last >= total || (!head && (!ranged || last-first+1 > 1024*1024))) return;
+            std::string response = ranged ? "HTTP/1.1 206 Partial Content\r\n" : "HTTP/1.1 200 OK\r\n";
+            response += "Accept-Ranges: bytes\r\nLast-Modified: Wed, 01 Jan 2020 00:00:00 GMT\r\nETag: \"sparse-100g\"\r\nContent-Length: " +
+                std::to_string(last-first+1) + "\r\nConnection: close\r\n";
+            if (ranged) { ++ranges; response += "Content-Range: bytes " + std::to_string(first) + "-" + std::to_string(last) + "/" + std::to_string(total) + "\r\n"; }
+            response += "\r\n";
+            if (!Send(client,response.data(),response.size()) || head) return;
+            std::vector<char> data(static_cast<std::size_t>(last-first+1));
+            for (std::size_t i = 0; i < data.size(); ++i) data[i] = static_cast<char>(((first+i)*31+17)%251);
+            Send(client,data.data(),data.size());
             return;
         }
         if (request.find(" /auth ") != std::string::npos &&
