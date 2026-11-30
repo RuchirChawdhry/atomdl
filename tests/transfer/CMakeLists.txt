@@ -30,3 +30,6 @@ endforeach()
 set_tests_properties(transfer.E20 PROPERTIES TIMEOUT 900 LABELS stress)
 
 set_target_properties(transferExperiments transferAdvanced transferVideo transferProcesses bitsIntegration PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/$<CONFIG>")
+
+add_test(NAME transfer.mfc_segmented COMMAND bitsIntegration $<TARGET_FILE:AtomDL> segmented)
+set_tests_properties(transfer.mfc_segmented PROPERTIES TIMEOUT 150)

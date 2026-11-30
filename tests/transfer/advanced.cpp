@@ -44,7 +44,16 @@ int wmain(int argc,wchar_t** argv)
     {
         Require(argc>=2,"Specify E15-E26, throttle, or protocol URL");
         const std::wstring id=argv[1];
-        if(id==L"E15")
+        if(id==L"child")
+        {
+            Require(argc==5,"Child engine URL size");
+            transfer::Request r;r.url=argv[3];r.noProxy=true;
+            const auto size=static_cast<std::size_t>(std::stoull(argv[4]));
+            std::vector<char> expected(size);
+            for(std::size_t i=0;i<size;++i)expected[i]=static_cast<char>((i*31+17)%251);
+            Exact(std::wstring_view(argv[2])==L"bits"?Engine::Bits:Engine::WinHttp,r,expected);
+        }
+        else if(id==L"E15")
         {
             HttpServer server(1024);
             constexpr std::uint64_t total=100ULL*1024*1024*1024;
@@ -134,7 +143,29 @@ int wmain(int argc,wchar_t** argv)
             Exact(Engine::WinHttp,Request(server),server.Payload());
             std::cout<<"winhttp_completed=1 metered_network_not_forced=1\n";
         }
-        else if(id==L"E19" || id==L"E26")
+        else if(id==L"E19")
+        {
+            HttpServer server(8*1024*1024,3);
+            HttpServer foreground(1024);
+            for(auto e:{Engine::Bits,Engine::WinHttp})
+            {
+                const auto baseline=Clock::now();
+                Exact(e,Request(foreground),foreground.Payload());
+                const double baselineMs=Ms(baseline);
+                const std::wstring other=e==Engine::Bits?L"winhttp":L"bits";
+                ChildProcess child(argv[0],L"child "+other+L" \""+server.Url()+L"\" "+std::to_wstring(server.Payload().size()));
+                const auto deadline=Clock::now()+std::chrono::seconds(10);
+                while(!server.activeGets && Clock::now()<deadline)Sleep(5);
+                Require(server.activeGets>0,"Independent transfer active");
+                const auto start=Clock::now();
+                Exact(e,Request(foreground),foreground.Payload());
+                const double competing=Ms(start);
+                child.Wait();
+                std::cout<<"foreground_engine="<<Name(e)<<" baseline_ms="<<baselineMs<<" competing_ms="<<competing
+                    <<" contention_scope=loopback_processes\n";
+            }
+        }
+        else if(id==L"E26")
         {
             HttpServer server(8*1024*1024,3);
             for(auto e:{Engine::Bits,Engine::WinHttp})
