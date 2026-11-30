@@ -97,7 +97,18 @@ Response FetchBits(const Request& request, const Sink& sink, const HeaderSink& h
             throw bits::Error(code, "BITS transfer");
         }
         if (request.stop.stop_requested()) throw std::runtime_error("BITS request cancelled");
-        if (GetTickCount64() - start >= request.timeoutMs) throw std::runtime_error("BITS transfer timed out");
+        if (GetTickCount64() - start >= request.timeoutMs)
+        {
+            if (state == BG_JOB_STATE_TRANSIENT_ERROR)
+            {
+                Microsoft::WRL::ComPtr<IBackgroundCopyError> error;
+                BG_ERROR_CONTEXT context{};
+                HRESULT code{};
+                if (SUCCEEDED(job->GetError(error.GetAddressOf())) && SUCCEEDED(error->GetError(&context, &code)))
+                    throw bits::Error(code, "BITS transient transfer timeout");
+            }
+            throw std::runtime_error("BITS transfer timed out in state " + std::to_string(state));
+        }
         Sleep(20);
     }
     Response response;

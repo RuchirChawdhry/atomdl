@@ -135,6 +135,8 @@ private:
                 return;
             request.append(buffer, received);
         }
+        if (request.find("/bits-upload") != std::string::npos || request.find("/bits-reply") != std::string::npos)
+            std::osyncstream(std::cout) << "bits_fixture_request=" << request.substr(0,request.find("\r\n\r\n")) << std::endl;
         const bool head = request.starts_with("HEAD ");
         if (request.find(" /keepalive ") != std::string::npos) { KeepAlive(client, request); return; }
         const bool dynamic = request.find(" /dynamic ") != std::string::npos;

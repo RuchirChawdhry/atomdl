@@ -7,6 +7,7 @@
 #include <iostream>
 #include <chrono>
 #include <cstring>
+#include <future>
 
 namespace
 {
@@ -86,18 +87,21 @@ int main()
         Require(decoder!=nullptr,"Native AVI frame decoder");
         HttpServer server(avi);
         const auto index=Find(avi,"idx1"), movi=Find(avi,"movi");
+        const auto retrieve=[](transfer::Engine engine, const transfer::Request& request) {
+            return std::async(std::launch::async,[engine,request]{return transfer::Fetch(engine,request).body;}).get();
+        };
         for (auto engine:{transfer::Engine::Bits,transfer::Engine::WinHttp})
         {
             transfer::Request request; request.url=server.Url(L"/video.avi"); request.noProxy=true;
             request.range=transfer::Range{index+8,Read32(avi,index+4)};
-            const auto entries=transfer::Fetch(engine,request).body;
+            const auto entries=retrieve(engine,request);
             for (const unsigned timestamp:{1500U,100U,900U})
             {
                 const unsigned frame=timestamp/100;
                 const auto start=std::chrono::steady_clock::now();
                 const unsigned entry=frame*16;
                 request.range=transfer::Range{movi+Read32(entries,entry+8)+8,Read32(entries,entry+12)};
-                const auto pixels=transfer::Fetch(engine,request).body;
+                const auto pixels=retrieve(engine,request);
                 auto* dib=static_cast<BITMAPINFOHEADER*>(AVIStreamGetFrame(decoder,static_cast<LONG>(frame)));
                 Require(dib && dib->biBitCount==24 && dib->biWidth==2 && dib->biHeight==2,"Native decoded frame format");
                 const auto* reference=reinterpret_cast<const char*>(dib)+dib->biSize;

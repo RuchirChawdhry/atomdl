@@ -40,6 +40,13 @@ jobs:
               throw 'Release has a test that did not run'
             }
           }
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: windows-test-results
+          path: test-results.log
+          if-no-files-found: ignore
       - name: Upload executable
         uses: actions/upload-artifact@v7.0.2
         with:
