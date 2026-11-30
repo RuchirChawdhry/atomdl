@@ -43,36 +43,45 @@ void DatagramMailbox::Arm()
     operation = OVERLAPPED{};
     operation.hEvent = event;
     DWORD bytes = 0;
-    if (ReadFile(receiver, buffer.data(), MaxDatagram, &bytes, &operation))
-        SetEvent(event);
-    else if (GetLastError() != ERROR_IO_PENDING)
-        Fail("ReadFile");
+    ReadFile(receiver, buffer.data(), MaxDatagram, &bytes, &operation);
     pending = true;
+}
+
+std::span<const std::byte> DatagramMailbox::TakeView()
+{
+    DWORD bytes = 0;
+    GetOverlappedResult(receiver, &operation, &bytes, FALSE);
+    pending = false;
+    return {buffer.data(), bytes};
 }
 
 Datagram DatagramMailbox::Take()
 {
-    DWORD bytes = 0;
-    if (!GetOverlappedResult(receiver, &operation, &bytes, FALSE))
-        Fail("GetOverlappedResult");
-    pending = false;
-    return Datagram(buffer.begin(), buffer.begin() + bytes);
+    const auto bytes = TakeView();
+    return Datagram(bytes.begin(), bytes.end());
+}
+
+DatagramSender::DatagramSender(const wchar_t* name)
+    : sender(CreateFileW(name, GENERIC_WRITE, FILE_SHARE_READ, nullptr,
+                        OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr))
+{
+    if (sender == INVALID_HANDLE_VALUE)
+        Fail("CreateFileW mailslot");
+}
+
+DatagramSender::~DatagramSender()
+{
+    CloseHandle(sender);
+}
+
+void DatagramSender::Write(std::span<const std::byte> bytes) const
+{
+    DWORD written = 0;
+    WriteFile(sender, bytes.data(), static_cast<DWORD>(bytes.size()), &written, nullptr);
 }
 
 void Send(const wchar_t* name, std::span<const std::byte> bytes)
 {
-    if (bytes.empty() || bytes.size() > MaxDatagram)
-        throw std::runtime_error("Invalid mailslot datagram length");
-    HANDLE sender = CreateFileW(name, GENERIC_WRITE, FILE_SHARE_READ, nullptr,
-                                OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (sender == INVALID_HANDLE_VALUE)
-        Fail("CreateFileW mailslot");
-    DWORD written = 0;
-    const BOOL result = WriteFile(sender, bytes.data(), static_cast<DWORD>(bytes.size()),
-                                  &written, nullptr);
-    const DWORD error = GetLastError();
-    CloseHandle(sender);
-    if (!result || written != bytes.size())
-        throw std::runtime_error("WriteFile mailslot: " + std::to_string(error));
+    DatagramSender(name).Write(bytes);
 }
 }

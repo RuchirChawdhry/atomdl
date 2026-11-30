@@ -3,9 +3,12 @@ on:
   push:
     branches:
       - 'feat/v0.6.1-*'
+      - 'feat/v0.6.2-*'
+      - 'feat/v0.6.3-*'
       - main
     paths:
       - 'src/transfer/**'
+      - 'src/ipc/**'
       - 'tests/transfer/**'
       - 'tools/fixtures/**'
       - '.github/workflows/bits-optimization.yml'
@@ -35,6 +38,8 @@ jobs:
             filter: '^bitsopt\.ipc-throughput$'
           - profile: ipc-bulk
             filter: '^bitsopt\.ipc-bulk$'
+          - profile: ipc-raw
+            filter: '^bitsopt\.ipc-raw$'
     runs-on: windows-2022
     timeout-minutes: 20
     steps:

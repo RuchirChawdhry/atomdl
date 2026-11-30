@@ -62,7 +62,7 @@ void WinHttpWorker::Publish(const storage::DownloadRecord& record)
     ipc::CatalogEvent event;
     event.type = ipc::CatalogEventType::Changed;
     event.record = record;
-    ipc::Send(output.c_str(), ipc::Encode(event));
+    eventSender->Write(ipc::Encode(event));
 }
 void WinHttpWorker::Download(storage::DownloadRecord record, std::atomic<Control>& control, std::stop_token cancellation)
 {
@@ -218,6 +218,7 @@ void WinHttpWorker::Run(std::promise<void> ready)
     {
         ipc::DatagramMailbox mailbox;
         mailbox.Open(ipc::WinHttpSlot().c_str());
+        eventSender.emplace(output.c_str());
         ready.set_value();
         started = true;
         HANDLE events[] = {stop, mailbox.Event()};
@@ -226,7 +227,7 @@ void WinHttpWorker::Run(std::promise<void> ready)
             const DWORD wait = WaitForMultipleObjects(2, events, FALSE, INFINITE);
             if (wait == WAIT_OBJECT_0) break;
             if (wait != WAIT_OBJECT_0 + 1) throw std::runtime_error("WinHTTP mailbox wait");
-            const ipc::TransferCommand command = ipc::DecodeTransferCommand(mailbox.Take());
+            const ipc::TransferCommand command = ipc::DecodeTransferCommand(mailbox.TakeView());
             const auto found = tasks.find(command.record.id);
             if (command.operation == ipc::TransferOp::Start)
             {

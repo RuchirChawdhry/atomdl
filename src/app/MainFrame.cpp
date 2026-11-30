@@ -158,7 +158,7 @@ void MainFrame::OnTransferInspector()
 
 void MainFrame::OnAbout()
 {
-    AfxMessageBox(L"AtomDL 0.6.1 (development)\nExperimental Windows-native download manager.");
+    AfxMessageBox(L"AtomDL 0.6.3 (development)\nExperimental Windows-native download manager.");
 }
 
 void MainFrame::ResizeSidebar(int width)
@@ -423,21 +423,14 @@ void MainFrame::ApplySystemAppearance()
 void MainFrame::ConnectCatalog(const std::wstring& slot, bool enableBits)
 {
     storageSlot = slot;
+    storageSender.emplace(slot.c_str());
     bitsEnabled = enableBits;
     RequestCatalog();
 }
 
 void MainFrame::SendStorage(const ipc::StorageCommand& command)
 {
-    try
-    {
-        ipc::Send(storageSlot.c_str(), ipc::Encode(command));
-    }
-    catch (const std::exception& error)
-    {
-        const CStringA detail(error.what());
-        statusBar.SetPaneText(0, CString(detail));
-    }
+    storageSender->Write(ipc::Encode(command));
 }
 
 void MainFrame::RequestCatalog()
@@ -844,13 +837,9 @@ void MainFrame::PublishNativeState()
 
 void MainFrame::NotifyNativeState()
 {
-    if (stateObserver.empty()) return;
-    const ipc::StateNotice notice{reinterpret_cast<ULONG_PTR>(GetSafeHwnd()), ++stateRevision,
-        GetCurrentProcessId()};
-    // The optional observer is not a state store: it only receives a wake-up.
-    // Losing an observer must not disrupt the main application.
-    try { ipc::Send(stateObserver.c_str(), std::as_bytes(std::span{&notice, 1})); }
-    catch (const std::exception& error) { OutputDebugStringA(error.what()); }
+    if (!stateObserver) return;
+    const ipc::StateNotice notice{reinterpret_cast<ULONG_PTR>(GetSafeHwnd())};
+    stateObserver->Write(std::as_bytes(std::span{&notice, 1}));
 }
 
 void MainFrame::PublishEndpoints()

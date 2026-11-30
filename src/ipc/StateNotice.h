@@ -8,9 +8,6 @@ namespace ipc
 struct StateNotice
 {
     std::uint64_t window;
-    std::uint64_t revision;
-    std::uint32_t process;
-    std::uint32_t reserved = 0;
 };
-static_assert(sizeof(StateNotice) == 24);
+static_assert(sizeof(StateNotice) == 8);
 }

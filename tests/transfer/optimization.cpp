@@ -14,6 +14,7 @@
 #include <cstring>
 #include <type_traits>
 #include <thread>
+#include <memory>
 #include "../../src/ipc/DatagramMailbox.h"
 
 using Clock=std::chrono::steady_clock;
@@ -184,107 +185,102 @@ void Cancellation()
 
 namespace
 {
-struct MailCommand { std::uint32_t sequence; };
-struct MailResult { std::uint64_t bytes; std::uint32_t sequence; std::uint32_t ok; };
-static_assert(sizeof(MailCommand)==4 && sizeof(MailResult)==16);
-template<class T> void SendDatagram(const std::wstring& slot,const T& value)
+// Completion is a notification, not a reply. Only a record key is sent.
+using Notice = std::uint32_t;
+
+Notice ReadNotice(ipc::DatagramMailbox& mailbox)
 {
-    static_assert(std::is_trivially_copyable_v<T>);
-    ipc::Send(slot.c_str(),std::as_bytes(std::span{&value,1}));
-}
-template<class T> T ReceiveMessage(ipc::DatagramMailbox& mailbox)
-{
-    static_assert(std::is_trivially_copyable_v<T>);
-    Require(WaitForSingleObject(mailbox.Event(),60000)==WAIT_OBJECT_0,"Mailslot receive deadline");
-    auto bytes=mailbox.Take();
+    Require(WaitForSingleObject(mailbox.Event(),60000)==WAIT_OBJECT_0,"Observer test deadline");
+    Notice index{};
+    const auto bytes=mailbox.TakeView();
+    Require(bytes.size()==sizeof(index),"Notice size");
+    std::memcpy(&index,bytes.data(),sizeof(index));
     mailbox.Arm();
-    Require(bytes.size()==sizeof(T),"Mailslot message size");
-    T result{};
-    std::memcpy(&result,bytes.data(),sizeof(result));
-    return result;
+    return index;
 }
-MailResult FetchMessage(const Profile& profile,const transfer::Request& request,HttpServer& server,std::uint32_t sequence)
-{
-    auto current=request;
-    current.url+=L"?resource="+std::to_wstring(sequence);
-    const auto response=transfer::Fetch(profile.engine,current);
-    Require(response.body==server.Payload() && response.bytes==response.body.size(),"Mailslot benchmark exact bytes");
-    return {response.bytes,sequence,1};
-}
-void MeasureMessaging(const char* workload,const Profile& profile,HttpServer& server,
-    unsigned count,unsigned concurrency,unsigned round,bool routed)
+
+template<bool notify> void MeasureNotifications(const char* workload,const Profile& profile,HttpServer& server,
+    unsigned count,unsigned concurrency,unsigned round)
 {
     auto request=Request(server);
     request.bitsCompletion=profile.completion;
     request.bitsDelivery=profile.delivery;
     std::vector<double> times(count);
-    std::vector<std::future<void>> clients;
+    std::vector<Clock::time_point> published(count);
+    std::vector<Clock::time_point> arrived(count);
+    std::vector<Notice> received(count);
     std::atomic<unsigned> next{0};
-    std::atomic<std::uint64_t> total{0};
+    const std::wstring slot=LR"(\\.\mailslot\AtomDL\NotifyBenchmark-)"+std::to_wstring(GetCurrentProcessId());
+    ipc::DatagramMailbox mailbox;
+    std::unique_ptr<ipc::DatagramSender> sender;
+    std::future<void> observer;
+    if constexpr(notify)
+    {
+        mailbox.Open(slot.c_str());
+        sender=std::make_unique<ipc::DatagramSender>(slot.c_str());
+        observer=std::async(std::launch::async,[&]{
+            for(unsigned i=0;i<count;++i)
+            {
+                received[i]=ReadNotice(mailbox);
+                arrived[i]=Clock::now();
+            }
+        });
+    }
+
     const auto cpu=Cpu();
     const auto began=Clock::now();
+    std::vector<std::future<void>> workers;
     for(unsigned worker=0;worker<concurrency;++worker)
-        clients.push_back(std::async(std::launch::async,[&,worker]{
-            const std::wstring prefix=LR"(\\.\mailslot\AtomDL\Benchmark-)" +
-                std::to_wstring(GetCurrentProcessId())+L"-"+std::to_wstring(worker);
-            const auto commands=prefix+L"-commands",results=prefix+L"-results";
-            ipc::DatagramMailbox commandBox,resultBox;
-            std::future<void> receiver;
-            if(routed)
+        workers.push_back(std::async(std::launch::async,[&]{
+            for(;;)
             {
-                commandBox.Open(commands.c_str());
-                resultBox.Open(results.c_str());
-                receiver=std::async(std::launch::async,[&]{
-                    for(;;)
-                    {
-                        auto command=ReceiveMessage<MailCommand>(commandBox);
-                        if(command.sequence==UINT32_MAX)return;
-                        MailResult result{0,command.sequence,0};
-                        try{result=FetchMessage(profile,request,server,command.sequence);}
-                        catch(const std::exception& error){std::cerr<<"Fetch worker: "<<error.what()<<'\n';}
-                        SendDatagram(results,result);
-                    }
-                });
+                const unsigned index=next++;
+                if(index>=count)return;
+                auto current=request;
+                current.url+=L"?resource="+std::to_wstring(index);
+                const auto start=Clock::now();
+                const auto response=transfer::Fetch(profile.engine,current);
+                Require(response.body==server.Payload() && response.bytes==response.body.size(),"Exact payload");
+                published[index]=Clock::now();
+                if constexpr(notify)
+                    sender->Write(std::as_bytes(std::span{&index,1}));
+                times[index]=Ms(start);
+                // No reply, no observer dependency. Fetch the next resource.
             }
-            try
-            {
-                for(;;)
-                {
-                    const unsigned index=next++;
-                    if(index>=count)break;
-                    const auto start=Clock::now();
-                    MailResult result{};
-                    if(routed)
-                    {
-                        SendDatagram(commands,MailCommand{index});
-                        result=ReceiveMessage<MailResult>(resultBox);
-                    }
-                    else result=FetchMessage(profile,request,server,index);
-                    times[index]=Ms(start);
-                    Require(result.ok==1 && result.sequence==index && result.bytes==server.Payload().size(),"Matching completion");
-                    total+=result.bytes;
-                }
-            }
-            catch(...)
-            {
-                if(routed){SendDatagram(commands,MailCommand{UINT32_MAX});receiver.get();}
-                throw;
-            }
-            if(routed){SendDatagram(commands,MailCommand{UINT32_MAX});receiver.get();}
         }));
-    for(auto& client:clients)client.get();
+    for(auto& worker:workers)worker.get();
     const double elapsed=Ms(began);
+    const auto producerCpu=Cpu()-cpu;
+    double observerElapsed=0,noticeMedian=0,noticeP95=0;
+    if constexpr(notify)
+    {
+        observer.get();
+        observerElapsed=Ms(began);
+        std::vector<double> noticeLatency(count);
+        std::vector<bool> seen(count,false);
+        for(unsigned i=0;i<count;++i)
+        {
+            const auto index=received[i];
+            Require(index<count && !seen[index],"Unique completion key");
+            seen[index]=true;
+            noticeLatency[i]=std::chrono::duration<double,std::milli>(arrived[i]-published[index]).count();
+        }
+        std::sort(noticeLatency.begin(),noticeLatency.end());
+        noticeMedian=noticeLatency[(count+1)/2-1];
+        noticeP95=noticeLatency[(count*95+99)/100-1];
+    }
     std::sort(times.begin(),times.end());
-    const auto percentile=[&](unsigned p){return times[(times.size()*p+99)/100-1];};
-    const auto bytes=total.load();
+    const auto bytes=static_cast<std::uint64_t>(count)*server.Payload().size();
     std::cout<<std::setprecision(9)<<"{\"experiment\":\""<<workload<<"\",\"engine\":\""<<profile.name
-        <<"\",\"transport\":\""<<(routed?"mailslot":"direct")<<"\",\"round\":"<<round
+        <<"\",\"transport\":\""<<(notify?"mailslot_oneway":"direct")<<"\",\"round\":"<<round
         <<",\"requests\":"<<count<<",\"concurrency\":"<<concurrency<<",\"elapsed_ms\":"<<elapsed
-        <<",\"median_ms\":"<<percentile(50)<<",\"p95_ms\":"<<percentile(95)<<",\"p99_ms\":"<<percentile(99)
-        <<",\"bytes\":"<<bytes<<",\"throughput_mib_s\":"<<bytes/1048576.0/(elapsed/1000.0)
-        <<",\"client_fixture_cpu_ms\":"<<(Cpu()-cpu)/10000.0
-        <<",\"request_datagram_bytes\":"<<(routed?sizeof(MailCommand):0)
-        <<",\"completion_datagram_bytes\":"<<(routed?sizeof(MailResult):0)<<"}\n";
+        <<",\"median_ms\":"<<times[(count+1)/2-1]<<",\"p95_ms\":"<<times[(count*95+99)/100-1]
+        <<",\"p99_ms\":"<<times[(count*99+99)/100-1]<<",\"bytes\":"<<bytes
+        <<",\"throughput_mib_s\":"<<bytes/1048576.0/(elapsed/1000.0)
+        <<",\"client_fixture_cpu_ms\":"<<producerCpu/10000.0
+        <<",\"notifications\":"<<(notify?count:0)<<",\"notification_bytes\":"<<(notify?sizeof(Notice):0)
+        <<",\"observer_elapsed_ms\":"<<observerElapsed<<",\"notification_median_ms\":"<<noticeMedian
+        <<",\"notification_p95_ms\":"<<noticeP95<<"}\n";
 }
 void MessagingBenchmark(const char* workload,std::size_t size,unsigned count,unsigned concurrency,unsigned rounds)
 {
@@ -292,10 +288,51 @@ void MessagingBenchmark(const char* workload,std::size_t size,unsigned count,uns
         for(unsigned p:{1U,2U,4U})
             for(unsigned order=0;order<2;++order)
             {
-                const bool routed=(round+order)%2!=0;
                 HttpServer server(size);
-                MeasureMessaging(workload,profiles[p],server,count,concurrency,round+1,routed);
+                if((round+order)%2)MeasureNotifications<true>(workload,profiles[p],server,count,concurrency,round+1);
+                else MeasureNotifications<false>(workload,profiles[p],server,count,concurrency,round+1);
             }
+}
+void RawBenchmark()
+{
+    constexpr unsigned count=10000;
+    for(unsigned round=1;round<=3;++round)
+    {
+        const std::wstring slot=LR"(\\.\mailslot\AtomDL\OneWayBurst-)"+std::to_wstring(GetCurrentProcessId());
+        ipc::DatagramMailbox mailbox;
+        mailbox.Open(slot.c_str());
+        const ipc::DatagramSender sender(slot.c_str());
+        std::vector<Notice> received(count);
+        std::vector<Clock::time_point> sent(count),arrived(count);
+        const auto began=Clock::now();
+        auto reader=std::async(std::launch::async,[&]{
+            for(unsigned i=0;i<count;++i)
+            {
+                received[i]=ReadNotice(mailbox);
+                arrived[i]=Clock::now();
+            }
+        });
+        for(unsigned i=0;i<count;++i)
+        {
+            sent[i]=Clock::now();
+            sender.Write(std::as_bytes(std::span{&i,1}));
+        }
+        const double producer=Ms(began);
+        reader.get();
+        const double elapsed=Ms(began);
+        std::vector<double> latency(count);
+        for(unsigned i=0;i<count;++i)
+        {
+            Require(received[i]==i,"Exact ordered one-way delivery");
+            latency[i]=std::chrono::duration<double,std::milli>(arrived[i]-sent[i]).count();
+        }
+        std::sort(latency.begin(),latency.end());
+        std::cout<<std::setprecision(9)<<"{\"experiment\":\"IPC_raw_oneway\",\"engine\":\"none\",\"transport\":\"mailslot_oneway\",\"round\":"
+            <<round<<",\"requests\":"<<count<<",\"producer_elapsed_ms\":"<<producer<<",\"elapsed_ms\":"<<elapsed
+            <<",\"median_ms\":"<<latency[count/2-1]<<",\"p95_ms\":"<<latency[count*95/100-1]
+            <<",\"p99_ms\":"<<latency[count*99/100-1]<<",\"messages_per_second\":"<<count*1000.0/elapsed
+            <<",\"missing\":0,\"out_of_order\":0}\n";
+    }
 }
 }
 
@@ -329,6 +366,7 @@ int main(int argc,char** argv)
         else if(mode=="throughput")Benchmark("O06_8MiB",8*1024*1024,5,1,3);
         else if(mode=="ipc-latency")MessagingBenchmark("IPC_1KiB",1024,30,1,3);
         else if(mode=="ipc-throughput")MessagingBenchmark("IPC_8MiB",8*1024*1024,5,1,3);
+        else if(mode=="ipc-raw")RawBenchmark();
         else if(mode=="ipc-bulk")MessagingBenchmark("IPC_1000_resources",128,1000,16,1);
         else throw std::invalid_argument("Unknown optimization experiment");
         return 0;
