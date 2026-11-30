@@ -14,6 +14,7 @@
 #include <cstring>
 #include <type_traits>
 #include <thread>
+#include <memory>
 #include "../../src/ipc/DatagramMailbox.h"
 
 using Clock=std::chrono::steady_clock;
@@ -187,20 +188,39 @@ namespace
 struct MailCommand { std::uint32_t sequence; };
 struct MailResult { std::uint64_t bytes; std::uint32_t sequence; std::uint32_t ok; };
 static_assert(sizeof(MailCommand)==4 && sizeof(MailResult)==16);
-template<class T> void SendDatagram(const std::wstring& slot,const T& value)
+enum class Route { Direct, OneShot, Persistent, Borrowed };
+template<Route route> constexpr const char* RouteName()
+{
+    if constexpr(route==Route::Direct)return "direct";
+    if constexpr(route==Route::OneShot)return "mailslot_oneshot_copy";
+    if constexpr(route==Route::Persistent)return "mailslot_persistent_copy";
+    return "mailslot_persistent_view";
+}
+template<Route route,class T> void SendDatagram(const std::wstring& slot,const ipc::DatagramSender* sender,const T& value)
 {
     static_assert(std::is_trivially_copyable_v<T>);
-    ipc::Send(slot.c_str(),std::as_bytes(std::span{&value,1}));
+    const auto bytes=std::as_bytes(std::span{&value,1});
+    if constexpr(route==Route::OneShot)ipc::Send(slot.c_str(),bytes);
+    else sender->Write(bytes);
 }
-template<class T> T ReceiveMessage(ipc::DatagramMailbox& mailbox)
+template<Route route,class T> T ReceiveMessage(ipc::DatagramMailbox& mailbox)
 {
     static_assert(std::is_trivially_copyable_v<T>);
     Require(WaitForSingleObject(mailbox.Event(),60000)==WAIT_OBJECT_0,"Mailslot receive deadline");
-    auto bytes=mailbox.Take();
-    mailbox.Arm();
-    Require(bytes.size()==sizeof(T),"Mailslot message size");
     T result{};
-    std::memcpy(&result,bytes.data(),sizeof(result));
+    if constexpr(route==Route::Borrowed)
+    {
+        const auto bytes=mailbox.TakeView();
+        Require(bytes.size()==sizeof(T),"Mailslot message size");
+        std::memcpy(&result,bytes.data(),sizeof(result));
+    }
+    else
+    {
+        const auto bytes=mailbox.Take();
+        Require(bytes.size()==sizeof(T),"Mailslot message size");
+        std::memcpy(&result,bytes.data(),sizeof(result));
+    }
+    mailbox.Arm();
     return result;
 }
 MailResult FetchMessage(const Profile& profile,const transfer::Request& request,HttpServer& server,std::uint32_t sequence)
@@ -211,8 +231,8 @@ MailResult FetchMessage(const Profile& profile,const transfer::Request& request,
     Require(response.body==server.Payload() && response.bytes==response.body.size(),"Mailslot benchmark exact bytes");
     return {response.bytes,sequence,1};
 }
-void MeasureMessaging(const char* workload,const Profile& profile,HttpServer& server,
-    unsigned count,unsigned concurrency,unsigned round,bool routed)
+template<Route route> void MeasureMessaging(const char* workload,const Profile& profile,HttpServer& server,
+    unsigned count,unsigned concurrency,unsigned round)
 {
     auto request=Request(server);
     request.bitsCompletion=profile.completion;
@@ -230,19 +250,25 @@ void MeasureMessaging(const char* workload,const Profile& profile,HttpServer& se
             const auto commands=prefix+L"-commands",results=prefix+L"-results";
             ipc::DatagramMailbox commandBox,resultBox;
             std::future<void> receiver;
-            if(routed)
+            std::unique_ptr<ipc::DatagramSender> commandSender,resultSender;
+            if constexpr(route!=Route::Direct)
             {
                 commandBox.Open(commands.c_str());
                 resultBox.Open(results.c_str());
+                if constexpr(route==Route::Persistent || route==Route::Borrowed)
+                {
+                    commandSender=std::make_unique<ipc::DatagramSender>(commands.c_str());
+                    resultSender=std::make_unique<ipc::DatagramSender>(results.c_str());
+                }
                 receiver=std::async(std::launch::async,[&]{
                     for(;;)
                     {
-                        auto command=ReceiveMessage<MailCommand>(commandBox);
+                        auto command=ReceiveMessage<route,MailCommand>(commandBox);
                         if(command.sequence==UINT32_MAX)return;
                         MailResult result{0,command.sequence,0};
                         try{result=FetchMessage(profile,request,server,command.sequence);}
                         catch(const std::exception& error){std::cerr<<"Fetch worker: "<<error.what()<<'\n';}
-                        SendDatagram(results,result);
+                        SendDatagram<route>(results,resultSender.get(),result);
                     }
                 });
             }
@@ -254,10 +280,10 @@ void MeasureMessaging(const char* workload,const Profile& profile,HttpServer& se
                     if(index>=count)break;
                     const auto start=Clock::now();
                     MailResult result{};
-                    if(routed)
+                    if constexpr(route!=Route::Direct)
                     {
-                        SendDatagram(commands,MailCommand{index});
-                        result=ReceiveMessage<MailResult>(resultBox);
+                        SendDatagram<route>(commands,commandSender.get(),MailCommand{index});
+                        result=ReceiveMessage<route,MailResult>(resultBox);
                     }
                     else result=FetchMessage(profile,request,server,index);
                     times[index]=Ms(start);
@@ -267,10 +293,10 @@ void MeasureMessaging(const char* workload,const Profile& profile,HttpServer& se
             }
             catch(...)
             {
-                if(routed){SendDatagram(commands,MailCommand{UINT32_MAX});receiver.get();}
+                if constexpr(route!=Route::Direct){SendDatagram<route>(commands,commandSender.get(),MailCommand{UINT32_MAX});receiver.get();}
                 throw;
             }
-            if(routed){SendDatagram(commands,MailCommand{UINT32_MAX});receiver.get();}
+            if constexpr(route!=Route::Direct){SendDatagram<route>(commands,commandSender.get(),MailCommand{UINT32_MAX});receiver.get();}
         }));
     for(auto& client:clients)client.get();
     const double elapsed=Ms(began);
@@ -278,25 +304,81 @@ void MeasureMessaging(const char* workload,const Profile& profile,HttpServer& se
     const auto percentile=[&](unsigned p){return times[(times.size()*p+99)/100-1];};
     const auto bytes=total.load();
     std::cout<<std::setprecision(9)<<"{\"experiment\":\""<<workload<<"\",\"engine\":\""<<profile.name
-        <<"\",\"transport\":\""<<(routed?"mailslot":"direct")<<"\",\"round\":"<<round
+        <<"\",\"transport\":\""<<RouteName<route>()<<"\",\"round\":"<<round
         <<",\"requests\":"<<count<<",\"concurrency\":"<<concurrency<<",\"elapsed_ms\":"<<elapsed
         <<",\"median_ms\":"<<percentile(50)<<",\"p95_ms\":"<<percentile(95)<<",\"p99_ms\":"<<percentile(99)
         <<",\"bytes\":"<<bytes<<",\"throughput_mib_s\":"<<bytes/1048576.0/(elapsed/1000.0)
         <<",\"client_fixture_cpu_ms\":"<<(Cpu()-cpu)/10000.0
-        <<",\"request_datagram_bytes\":"<<(routed?sizeof(MailCommand):0)
-        <<",\"completion_datagram_bytes\":"<<(routed?sizeof(MailResult):0)<<"}\n";
+        <<",\"request_datagram_bytes\":"<<(route!=Route::Direct?sizeof(MailCommand):0)
+        <<",\"completion_datagram_bytes\":"<<(route!=Route::Direct?sizeof(MailResult):0)<<"}\n";
 }
 void MessagingBenchmark(const char* workload,std::size_t size,unsigned count,unsigned concurrency,unsigned rounds)
 {
     for(unsigned round=0;round<rounds;++round)
         for(unsigned p:{1U,2U,4U})
-            for(unsigned order=0;order<2;++order)
+            for(unsigned order=0;order<4;++order)
             {
-                const bool routed=(round+order)%2!=0;
                 HttpServer server(size);
-                MeasureMessaging(workload,profiles[p],server,count,concurrency,round+1,routed);
+                switch(static_cast<Route>((round+order)%4))
+                {
+                    case Route::Direct: MeasureMessaging<Route::Direct>(workload,profiles[p],server,count,concurrency,round+1);break;
+                    case Route::OneShot: MeasureMessaging<Route::OneShot>(workload,profiles[p],server,count,concurrency,round+1);break;
+                    case Route::Persistent: MeasureMessaging<Route::Persistent>(workload,profiles[p],server,count,concurrency,round+1);break;
+                    case Route::Borrowed: MeasureMessaging<Route::Borrowed>(workload,profiles[p],server,count,concurrency,round+1);break;
+                }
             }
 }
+template<Route route> void RawMessaging(unsigned round)
+{
+    constexpr unsigned count=10000;
+    const std::wstring prefix=LR"(\\.\mailslot\AtomDL\RoundTrip-)"+std::to_wstring(GetCurrentProcessId());
+    const auto commands=prefix+L"-commands",results=prefix+L"-results";
+    ipc::DatagramMailbox commandBox,resultBox;
+    commandBox.Open(commands.c_str());
+    resultBox.Open(results.c_str());
+    std::unique_ptr<ipc::DatagramSender> commandSender,resultSender;
+    if constexpr(route!=Route::OneShot)
+    {
+        commandSender=std::make_unique<ipc::DatagramSender>(commands.c_str());
+        resultSender=std::make_unique<ipc::DatagramSender>(results.c_str());
+    }
+    auto worker=std::async(std::launch::async,[&]{
+        for(unsigned i=0;i<count;++i)
+        {
+            const auto message=ReceiveMessage<route,MailCommand>(commandBox);
+            SendDatagram<route>(results,resultSender.get(),MailResult{0,message.sequence,1});
+        }
+    });
+    std::vector<double> latency(count);
+    const auto start=Clock::now();
+    for(unsigned i=0;i<count;++i)
+    {
+        const auto began=Clock::now();
+        SendDatagram<route>(commands,commandSender.get(),MailCommand{i});
+        const auto response=ReceiveMessage<route,MailResult>(resultBox);
+        latency[i]=Ms(began);
+        Require(response.sequence==i && response.ok==1,"Exact IPC round trip");
+    }
+    worker.get();
+    const auto elapsed=Ms(start);
+    std::sort(latency.begin(),latency.end());
+    std::cout<<std::setprecision(9)<<"{\"experiment\":\"IPC_raw_roundtrip\",\"engine\":\"none\",\"transport\":\""
+        <<RouteName<route>()<<"\",\"round\":"<<round<<",\"requests\":"<<count<<",\"elapsed_ms\":"<<elapsed
+        <<",\"median_ms\":"<<latency[count/2-1]<<",\"p95_ms\":"<<latency[count*95/100-1]
+        <<",\"p99_ms\":"<<latency[count*99/100-1]<<",\"roundtrips_per_second\":"<<count*1000.0/elapsed<<"}\n";
+}
+void RawBenchmark()
+{
+    for(unsigned round=0;round<3;++round)
+        for(unsigned order=0;order<3;++order)
+            switch((round+order)%3)
+            {
+                case 0:RawMessaging<Route::OneShot>(round+1);break;
+                case 1:RawMessaging<Route::Persistent>(round+1);break;
+                case 2:RawMessaging<Route::Borrowed>(round+1);break;
+            }
+}
+
 }
 
 int main(int argc,char** argv)
@@ -329,6 +411,7 @@ int main(int argc,char** argv)
         else if(mode=="throughput")Benchmark("O06_8MiB",8*1024*1024,5,1,3);
         else if(mode=="ipc-latency")MessagingBenchmark("IPC_1KiB",1024,30,1,3);
         else if(mode=="ipc-throughput")MessagingBenchmark("IPC_8MiB",8*1024*1024,5,1,3);
+        else if(mode=="ipc-raw")RawBenchmark();
         else if(mode=="ipc-bulk")MessagingBenchmark("IPC_1000_resources",128,1000,16,1);
         else throw std::invalid_argument("Unknown optimization experiment");
         return 0;
