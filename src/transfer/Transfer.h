@@ -24,6 +24,7 @@ struct Request
     bool asynchronous = true;
     bool reuseSession = true;
     std::stop_token stop;
+    std::uint64_t bytesPerSecond = 0;
     bool bitsUploadReply = false;
     bool dynamic = false;
     bool noProxy = false;
@@ -37,6 +38,7 @@ struct Response
     std::uint64_t bytes = 0;
     bool incremental = false;
     std::optional<std::uint64_t> contentLength;
+    std::optional<unsigned> protocolFlags;
 };
 using HeaderSink = std::function<void(const Response&)>;
 std::optional<std::wstring> Header(const Response& response, std::wstring_view name);
@@ -48,6 +50,14 @@ struct Capabilities
     bool arbitraryRequestBody;
     bool ranges;
 };
+struct SegmentOptions
+{
+    unsigned count = 4;
+    std::uint64_t bytesPerSecond = 0;
+};
+using SegmentProgress = std::function<void(std::uint64_t, std::uint64_t)>;
+Response SegmentedDownload(const Request& request, const std::filesystem::path& destination,
+    const SegmentOptions& options = {}, const SegmentProgress& progress = {});
 Capabilities Describe(Engine engine);
 Response Fetch(Engine engine, const Request& request, const Sink& sink = {}, const HeaderSink& headers = {});
 Response FetchBits(const Request& request, const Sink& sink, const HeaderSink& headers);
