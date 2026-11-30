@@ -32,3 +32,10 @@ Explore the practical limits of native Windows facilities through a functional d
 - Measure before optimizing. Do not add safeguards for hypothetical transport failures.
 - Record experimental methods, environment, results, and observed limitations. Do not generalize beyond the evidence.
 - Do not publish a release until its acceptance criteria pass.
+
+## MFC and visual verification
+
+- Consult [MFC classes](https://learn.microsoft.com/en-us/cpp/mfc/reference/mfc-classes?view=msvc-170), [Class Library Overview](https://learn.microsoft.com/en-us/cpp/mfc/class-library-overview?view=msvc-170), and [MFC hierarchy chart](https://learn.microsoft.com/en-us/cpp/mfc/hierarchy-chart?view=msvc-170) before selecting a class. Prefer an existing MFC control or Feature Pack class to custom implementation. Use the documented class-specific API, not assumptions from a base control.
+- Retain the VS2008 visual manager and compact classic toolbar design. Use installed Windows HICON resources; do not bundle bitmap strips or rasterize icon fonts. Verify actual icon semantics, clarity, spacing, alignment, disabled states, and layout from screenshots.
+- Use WinApp CLI for all screenshots: `winapp ui screenshot -w <hwnd> --capture-screen --output <path> --json`. Reuse the setup action and capture approach in browser-test. Do not implement a PrintWindow, BitBlt, GDI+, or other custom capture fallback. Scenario setup and verification can use native APIs; WinApp must perform the capture.
+- Upload the first screenshot before the full suite. Inspect rendered screenshots against the supplied visual references. A passing build or UI test alone is not visual acceptance. If screenshots cannot be inspected, state that limitation explicitly.

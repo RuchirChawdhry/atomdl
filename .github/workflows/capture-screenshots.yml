@@ -13,13 +13,18 @@ permissions:
 jobs:
   capture:
     runs-on: windows-2022
-    timeout-minutes: 15
+    timeout-minutes: 35
     outputs:
       count: ${{ steps.capture.outputs.count }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
+      # Same WinApp installer/version as browser-test.
+      - name: Set up WinApp CLI
+        uses: microsoft/setup-WinAppCli@9288bd0729bd3f71e2ed1b9eb247dc91470b824e
+        with:
+          version: v0.8.0
       - name: Configure screenshot build
         run: cmake --preset windows-x64 -DBUILD_TESTING=OFF -DBUILD_SCREENSHOTS=ON
       - name: Build application and capture utility
@@ -27,6 +32,8 @@ jobs:
       - name: Capture and verify main-window preview
         shell: pwsh
         run: |
+          $env:ATOMDL_WINAPP = (Get-Command winapp.exe -CommandType Application -ErrorAction Stop).Source
+          winapp ui screenshot --help
           New-Item -ItemType Directory -Force captured-screenshots | Out-Null
           & build/windows-x64/tools/screenshots/Release/captureScreenshots.exe build/windows-x64/Release/AtomDL.exe captured-screenshots 1
           if ($LASTEXITCODE -ne 0 -or -not (Test-Path captured-screenshots/01-initial.png)) {

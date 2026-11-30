@@ -1,7 +1,6 @@
 #include "../fixtures/HttpServer.h"
 #include <windows.h>
 #include <commctrl.h>
-#include <gdiplus.h>
 #include <cstdint>
 #include <filesystem>
 #include <iostream>
@@ -174,47 +173,35 @@ void WaitForProgress(HWND control, std::uint32_t value)
     throw std::runtime_error("Native progress control did not reach expected value");
 }
 
-void SaveWindow(HWND window, const std::filesystem::path& path, bool desktop = false)
+// WinApp owns screen capture and PNG encoding. Keep this utility limited to
+// launching the application, preparing scenarios and verifying native state.
+void SaveWindow(HWND window, const std::filesystem::path& path)
 {
-    RECT bounds{};
-    Require(GetWindowRect(window, &bounds), "GetWindowRect");
-    const int width = bounds.right - bounds.left;
-    const int height = bounds.bottom - bounds.top;
-    Require(width > 0 && height > 0, "Invalid window dimensions");
-
-    HDC screen = GetDC(nullptr);
-    Require(screen != nullptr, "GetDC");
-    HDC dc = CreateCompatibleDC(screen);
-    HBITMAP bitmap = CreateCompatibleBitmap(screen, width, height);
-    if (dc == nullptr || bitmap == nullptr)
+    const std::wstring output = std::filesystem::absolute(path).wstring();
+    const std::wstring hwnd = std::to_wstring(reinterpret_cast<ULONG_PTR>(window));
+    wchar_t executable[32768]{};
+    const DWORD length = GetEnvironmentVariableW(L"ATOMDL_WINAPP", executable, _countof(executable));
+    Require(length > 0 && length < _countof(executable), "Set ATOMDL_WINAPP to the installed winapp.exe");
+    std::wstring command = L"\"" + std::wstring(executable) +
+        L"\" ui screenshot -w " + hwnd + L" --capture-screen --output \"" + output + L"\" --json";
+    STARTUPINFOW startup{sizeof(startup)};
+    PROCESS_INFORMATION process{};
+    Require(CreateProcessW(executable, command.data(), nullptr, nullptr, FALSE,
+        CREATE_NO_WINDOW, nullptr, nullptr, &startup, &process), "Launch WinApp CLI");
+    const DWORD result = WaitForSingleObject(process.hProcess, 25000);
+    if (result == WAIT_TIMEOUT)
     {
-        if (dc != nullptr) DeleteDC(dc);
-        if (bitmap != nullptr) DeleteObject(bitmap);
-        ReleaseDC(nullptr, screen);
-        throw std::runtime_error("CreateCompatibleBitmap");
+        TerminateProcess(process.hProcess, 1);
+        WaitForSingleObject(process.hProcess, INFINITE);
     }
-
-    HGDIOBJ previous = SelectObject(dc, bitmap);
-    PatBlt(dc, 0, 0, width, height, BLACKNESS);
-    const BOOL printed = desktop
-        ? BitBlt(dc, 0, 0, width, height, screen, bounds.left, bounds.top, SRCCOPY | CAPTUREBLT)
-        : PrintWindow(window, dc, 2);
-    SelectObject(dc, previous);
-    DeleteDC(dc);
-    ReleaseDC(nullptr, screen);
-
-    const CLSID png{0x557cf406, 0x1a04, 0x11d3,
-                   {0x9a, 0x73, 0x00, 0x00, 0xf8, 0x1e, 0xf3, 0x2e}};
-    Gdiplus::Status saved = Gdiplus::GenericError;
-    if (printed)
-    {
-        Gdiplus::Bitmap image(bitmap, nullptr);
-        saved = image.Save(path.c_str(), &png, nullptr);
-    }
-    DeleteObject(bitmap);
-    Require(printed != FALSE, "Capture window");
-    Require(saved == Gdiplus::Ok, "Save PNG");
-    std::wcout << path.wstring() << L" " << width << L"x" << height << L'\n';
+    DWORD code = 1;
+    GetExitCodeProcess(process.hProcess, &code);
+    CloseHandle(process.hThread);
+    CloseHandle(process.hProcess);
+    Require(result == WAIT_OBJECT_0 && code == 0, "WinApp screenshot failed");
+    Require(std::filesystem::is_regular_file(output) && std::filesystem::file_size(output) > 0,
+        "WinApp did not write PNG");
+    std::wcout << L"WinApp: " << output << L'\n';
 }
 
 void WaitForRows(HWND table, int count)
@@ -244,10 +231,10 @@ void SelectCategory(HWND tree, int category)
 }
 
 void CaptureState(HWND window, const std::filesystem::path& dir,
-                  const wchar_t* file, bool desktop = false)
+                  const wchar_t* file)
 {
     Sleep(300);
-    SaveWindow(window, dir / file, desktop);
+    SaveWindow(window, dir / file);
 }
 
 void WaitForMenu(HWND window, bool open)
@@ -270,7 +257,7 @@ void CaptureMenu(HWND window, const std::filesystem::path& dir,
     SetForegroundWindow(window);
     PostMessageW(window, WM_SYSCOMMAND, SC_KEYMENU, mnemonic);
     WaitForMenu(window, true);
-    CaptureState(window, dir, file, true);
+    CaptureState(window, dir, file);
 }
 
 class RemoteRow final
@@ -473,7 +460,7 @@ void CaptureScenario(HWND window, HANDLE sender, int scenario,
         PostMessageW(window, WM_CONTEXTMENU, reinterpret_cast<WPARAM>(table),
                      MAKELPARAM(row.x, row.y));
         WaitForMenu(window, true);
-        CaptureState(window, dir, file, true);
+        CaptureState(window, dir, file);
         return;
     }
     case 11:
@@ -509,7 +496,6 @@ int wmain(int argc, wchar_t** argv)
     PROCESS_INFORMATION inspector{};
     HWND inspectorWindow = nullptr;
     HANDLE sender = INVALID_HANDLE_VALUE;
-    ULONG_PTR gdiplus = 0;
     HWND window = nullptr;
     int exitCode = 1;
     std::filesystem::path catalogRoot;
@@ -518,9 +504,6 @@ int wmain(int argc, wchar_t** argv)
     try
     {
         std::filesystem::create_directories(argv[2]);
-        Gdiplus::GdiplusStartupInput input;
-        Require(Gdiplus::GdiplusStartup(&gdiplus, &input, nullptr) == Gdiplus::Ok,
-                "GdiplusStartup");
 
         STARTUPINFOW startup{};
         startup.cb = sizeof(startup);
@@ -621,7 +604,5 @@ int wmain(int argc, wchar_t** argv)
         std::error_code error;
         std::filesystem::remove_all(catalogRoot, error);
     }
-    if (gdiplus != 0)
-        Gdiplus::GdiplusShutdown(gdiplus);
     return exitCode;
 }

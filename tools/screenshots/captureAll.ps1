@@ -10,6 +10,7 @@ $Executable = [IO.Path]::GetFullPath($Executable)
 $Capture = [IO.Path]::GetFullPath($Capture)
 $OutputDirectory = [IO.Path]::GetFullPath($OutputDirectory)
 New-Item -ItemType Directory -Force -Path $OutputDirectory | Out-Null
+$env:ATOMDL_WINAPP = (Get-Command winapp.exe -CommandType Application -ErrorAction Stop).Source
 
 foreach ($scenario in $FirstScenario..27) {
     $prefix = '{0:00}-' -f $scenario
@@ -17,7 +18,7 @@ foreach ($scenario in $FirstScenario..27) {
     try {
         $arguments = '"{0}" "{1}" {2}' -f $Executable, $OutputDirectory, $scenario
         $process = Start-Process -FilePath $Capture -ArgumentList $arguments -NoNewWindow -PassThru
-        if (-not $process.WaitForExit(35000)) {
+        if (-not $process.WaitForExit(60000)) {
             & taskkill.exe /PID $process.Id /T /F
             Write-Warning "Screenshot $scenario timed out; continuing."
             continue
