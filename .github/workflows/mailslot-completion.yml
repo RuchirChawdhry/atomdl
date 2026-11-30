@@ -1,0 +1,45 @@
+name: Mailslot completion routines
+on:
+  push:
+    branches:
+      - 'feat/v0.6.4-*'
+    paths:
+      - 'tests/mailslotCompletion.cpp'
+      - 'tests/CMakeLists.txt'
+      - '.github/workflows/mailslot-completion.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [completion, pool]
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - run: cmake --preset windows-x64 -DBUILD_SCREENSHOTS=OFF
+      - run: cmake --build --preset release --parallel --target mailslotCompletion
+      - name: Run matched native one-way experiments
+        shell: pwsh
+        run: |
+          ctest --preset release -V -R '^mailslot\.${{ matrix.suite }}\.' | Tee-Object -FilePath mailslot-completion.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Export JSONL
+        if: always()
+        shell: pwsh
+        run: |
+          if (Test-Path mailslot-completion.log) {
+            Get-Content mailslot-completion.log | ForEach-Object {
+              if ($_ -match '^\s*\d+:\s+(\{.*\})\s*$') { $Matches[1] }
+            } | Set-Content mailslot-completion.jsonl -Encoding utf8
+          }
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: mailslot-${{ matrix.suite }}-results
+          path: |
+            mailslot-completion.log
+            mailslot-completion.jsonl

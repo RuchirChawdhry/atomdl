@@ -6,7 +6,8 @@
 #include <string>
 #include <thread>
 #include <chrono>
-#include <array>
+#include <vector>
+#include <cstring>
 #include <memory>
 #include "StorageWorker.h"
 #include "BitsWorker.h"
@@ -18,15 +19,18 @@ bool TestProgress(MainFrame& frame)
 {
     const std::wstring name = LR"(\\.\mailslot\AtomDL\UI-Test-)" +
         std::to_wstring(GetCurrentProcessId());
-    UiMailbox mailbox;
-    if (!mailbox.Open(name.c_str()))
-        return false;
+    ipc::UiMailbox mailbox;
+    mailbox.Open(name.c_str(), sizeof(std::uint32_t));
     const ipc::DatagramSender sender(name.c_str());
     const std::uint32_t expected = 63;
     sender.Write(std::as_bytes(std::span{&expected, 1}));
-    if (WaitForSingleObject(mailbox.Event(), 2000) != WAIT_OBJECT_0)
+    SleepEx(2000, TRUE);
+    if (!mailbox.Ready())
         return false;
-    frame.ApplyProgress(mailbox.Take());
+    const auto data = mailbox.TakeView();
+    std::uint32_t progress;
+    std::memcpy(&progress, data.data(), sizeof(progress));
+    frame.ApplyProgress(progress);
     return frame.HasProgress(63);
 }
 }
@@ -64,7 +68,8 @@ public:
             command = command.Mid(end + 1);
         }
         if (!frame->CreateControls(command == L"--demo" || command == L"--mailslot-ui-test" ||
-                                   command == L"--mailslot-loop-test" || command == L"--interface-test"))
+                                   command == L"--mailslot-loop-test" || command == L"--mailslot-loop-burst-test" ||
+                                   command == L"--interface-test"))
         {
             exitCode = 1;
             frame->DestroyWindow();
@@ -151,11 +156,17 @@ public:
             }
         }
 
-        loopTest = command == L"--mailslot-loop-test";
+        burstTest = command == L"--mailslot-loop-burst-test";
+        loopTest = burstTest || command == L"--mailslot-loop-test";
         slotName = LR"(\\.\mailslot\AtomDL\UI-)" +
             std::to_wstring(GetCurrentProcessId());
-        if (!mailbox.Open(slotName.c_str()))
+        try
         {
+            mailbox.Open(slotName.c_str(), sizeof(std::uint32_t));
+        }
+        catch (const std::exception& error)
+        {
+            OutputDebugStringA(error.what());
             exitCode = 1;
             frame->DestroyWindow();
             return FALSE;
@@ -169,7 +180,13 @@ public:
 
     int Run() override
     {
-        constexpr std::array<std::uint32_t, 3> expected{17, 42, 63};
+        std::vector<std::uint32_t> expected{17, 42, 63};
+        if (burstTest)
+        {
+            expected.resize(1000);
+            for (std::size_t i = 0; i < expected.size(); ++i)
+                expected[i] = static_cast<std::uint32_t>(i % 101);
+        }
         std::jthread writer;
         if (loopTest)
         {
@@ -178,10 +195,13 @@ public:
             {
                 // Test-only delay: let the UI enter its blocking wait.
                 std::this_thread::sleep_for(std::chrono::milliseconds(50));
-                PostMessageW(window, WM_NULL, 0, 0);
                 const ipc::DatagramSender sender(slotName.c_str());
-                for (const std::uint32_t value : expected)
-                    sender.Write(std::as_bytes(std::span{&value, 1}));
+                for (std::size_t i = 0; i < expected.size(); ++i)
+                {
+                    if (i == expected.size() / 2)
+                        PostMessageW(window, WM_NULL, 0, 0);
+                    sender.Write(std::as_bytes(std::span{&expected[i], 1}));
+                }
             });
         }
 
@@ -189,8 +209,6 @@ public:
         std::size_t received = 0;
         BOOL idle = TRUE;
         LONG idleCount = 0;
-        HANDLE events[] = {mailbox.Event(), catalog.Event()};
-        const DWORD eventCount = worker ? 2 : 1;
 
         for (;;)
         {
@@ -201,12 +219,26 @@ public:
                     idle = FALSE;
             }
 
-            const DWORD ready = MsgWaitForMultipleObjectsEx(
-                eventCount, events, INFINITE, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
-
-            if (ready == WAIT_OBJECT_0 && m_pMainWnd != nullptr)
+            // APC callbacks only mark a completed receive. Apply native UI
+            // changes here, outside the callback, to avoid nested UI dispatch.
+            if (!mailbox.Ready() && !catalog.Ready())
             {
-                const std::uint32_t value = mailbox.Take();
+                const DWORD wake = MsgWaitForMultipleObjectsEx(
+                    0, nullptr, INFINITE, QS_ALLINPUT, MWMO_INPUTAVAILABLE | MWMO_ALERTABLE);
+                if (wake == WAIT_FAILED)
+                {
+                    exitCode = 1;
+                    if (m_pMainWnd != nullptr)
+                        m_pMainWnd->DestroyWindow();
+                    return ExitInstance();
+                }
+            }
+
+            if (mailbox.Ready() && m_pMainWnd != nullptr)
+            {
+                const auto data = mailbox.TakeView();
+                std::uint32_t value;
+                std::memcpy(&value, data.data(), sizeof(value));
                 MainFrame* frame = static_cast<MainFrame*>(m_pMainWnd);
                 if (!worker)
                     frame->ApplyProgress(value);
@@ -224,14 +256,13 @@ public:
                 if (m_pMainWnd != nullptr)
                     mailbox.Arm();
             }
-            else if (worker && ready == WAIT_OBJECT_0 + 1 && m_pMainWnd != nullptr)
+            if (catalog.Ready() && m_pMainWnd != nullptr)
             {
                 try
                 {
                     const ipc::CatalogEvent event = ipc::DecodeEvent(catalog.TakeView());
                     MainFrame* frame = static_cast<MainFrame*>(m_pMainWnd);
                     frame->ApplyCatalogEvent(event);
-                    catalog.Arm();
                     idle = TRUE;
                     idleCount = 0;
                     if (catalogTest)
@@ -244,20 +275,16 @@ public:
                             frame->DestroyWindow();
                         }
                     }
+                    if (m_pMainWnd != nullptr)
+                        catalog.Arm();
                 }
                 catch (const std::exception& error)
                 {
                     OutputDebugStringA(error.what());
                     exitCode = 1;
-                    m_pMainWnd->DestroyWindow();
+                    if (m_pMainWnd != nullptr)
+                        m_pMainWnd->DestroyWindow();
                 }
-            }
-            else if (ready != WAIT_OBJECT_0 && ready != WAIT_OBJECT_0 + eventCount)
-            {
-                exitCode = 1;
-                if (m_pMainWnd != nullptr)
-                    m_pMainWnd->DestroyWindow();
-                return ExitInstance();
             }
 
             // Pump one native GUI message even when mailslot data is ready.
@@ -293,6 +320,8 @@ public:
         winHttpWorker.reset();
         bitsWorker.reset();
         worker.reset();
+        catalog.Close();
+        mailbox.Close();
         if (!testRoot.empty())
         {
             std::error_code error;
@@ -305,11 +334,12 @@ public:
 private:
     int exitCode = 0;
     bool loopTest = false;
+    bool burstTest = false;
     bool catalogTest = false;
     std::filesystem::path testRoot;
     std::wstring slotName;
-    UiMailbox mailbox;
-    ipc::DatagramMailbox catalog;
+    ipc::UiMailbox mailbox;
+    ipc::UiMailbox catalog;
     std::unique_ptr<storage::StorageWorker> worker;
     std::unique_ptr<bits::Worker> bitsWorker;
     std::unique_ptr<transfer::WinHttpWorker> winHttpWorker;
