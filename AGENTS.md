@@ -44,3 +44,5 @@ Explore the practical limits of native Windows facilities through a functional d
 
 - Before pushing a change, run `python tools/check_source.py` on the available host. It checks application resource references and numeric IDs, version consistency, and static MFC menu resource dependencies. Do not use a Windows runner for checks that can run on the current host.
 - Compile and test portable C++ logic with the available host compiler when applicable. Verify API signatures against the corresponding SDK/framework declarations; check configuration and inspect captured images locally. State separately what still requires native Windows integration.
+
+- Experiments are one-off investigations. Preserve source, methods and observed results, but never register experimental benchmarks in default CTest or trigger them automatically on pushes or pull requests. Run IPC/optimization experiments only with `BUILD_IPC_EXPERIMENTS=ON`; maintain functional regression tests separately.

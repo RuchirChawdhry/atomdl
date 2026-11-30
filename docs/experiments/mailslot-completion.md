@@ -9,7 +9,7 @@ Reference: [Mailslot Operations](https://learn.microsoft.com/en-us/windows/win32
 Run:
 
 ```powershell
-cmake --preset windows-x64 -DBUILD_SCREENSHOTS=OFF
+cmake --preset windows-x64 -DBUILD_SCREENSHOTS=OFF -DBUILD_IPC_EXPERIMENTS=ON
 cmake --build --preset release --target mailslotCompletion
 ctest --preset release -V -R '^mailslot\.completion\.'
 ```
@@ -29,3 +29,7 @@ ctest --preset release -V -R '^mailslot\.pool\.'
 ## M011 — application integration
 
 Use the mixed completion model documented in [native state and notifications](../native-state-notifications.md). Verify MFC startup, progress updates, message pump, 1,000 ordered native-control updates with interleaved GUI input, ESENT catalog events and shutdown. Backend event-loop tests exercise the unchanged ReadFile workers. No WriteFileEx pool is used in production.
+
+## Experiment lifecycle
+
+These are one-off experiments, not routine regression tests. The default build and CTest registration exclude them. Enable `BUILD_IPC_EXPERIMENTS=ON` explicitly to reproduce measurements; configure with `OFF` to return to the normal regression suite. The dedicated completion and optimization workflows run only by explicit manual dispatch. Historical results are unchanged. Native application UI/event-loop and worker integration regression tests remain in normal CI.

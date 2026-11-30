@@ -1,12 +1,5 @@
 name: Mailslot completion routines
 on:
-  push:
-    branches:
-      - 'feat/v0.6.4-*'
-    paths:
-      - 'tests/mailslotCompletion.cpp'
-      - 'tests/CMakeLists.txt'
-      - '.github/workflows/mailslot-completion.yml'
   workflow_dispatch:
 permissions:
   contents: read
@@ -20,7 +13,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7.0.1
-      - run: cmake --preset windows-x64 -DBUILD_SCREENSHOTS=OFF
+      - run: cmake --preset windows-x64 -DBUILD_SCREENSHOTS=OFF -DBUILD_IPC_EXPERIMENTS=ON
       - run: cmake --build --preset release --parallel --target mailslotCompletion
       - name: Run matched native one-way experiments
         shell: pwsh

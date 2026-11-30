@@ -1,17 +1,5 @@
 name: BITS optimization
 on:
-  push:
-    branches:
-      - 'feat/v0.6.1-*'
-      - 'feat/v0.6.2-*'
-      - 'feat/v0.6.3-*'
-      - main
-    paths:
-      - 'src/transfer/**'
-      - 'src/ipc/**'
-      - 'tests/transfer/**'
-      - 'tools/fixtures/**'
-      - '.github/workflows/bits-optimization.yml'
   workflow_dispatch:
 permissions:
   contents: read
@@ -44,7 +32,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7.0.1
-      - run: cmake --preset windows-x64 -DBUILD_SCREENSHOTS=OFF
+      - run: cmake --preset windows-x64 -DBUILD_SCREENSHOTS=OFF -DBUILD_IPC_EXPERIMENTS=ON
       - run: cmake --build --preset release --parallel --target bitsOptimization transferVideo
       - name: Run matched optimization workloads
         shell: pwsh

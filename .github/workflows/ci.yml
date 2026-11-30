@@ -24,7 +24,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
       - name: Configure
-        run: cmake --preset windows-x64 -DBUILD_SCREENSHOTS=OFF
+        run: cmake --preset windows-x64 -DBUILD_SCREENSHOTS=OFF -DBUILD_IPC_EXPERIMENTS=OFF
       - name: Build
         run: cmake --build --preset release --parallel
       - name: Test
@@ -61,7 +61,6 @@ jobs:
             build/windows-x64/Release/AtomInspector.exe
             build/windows-x64/Release/TransferInspector.exe
             build/windows-x64/Release/transferExperiments.exe
-            build/windows-x64/Release/bitsOptimization.exe
             build/windows-x64/Release/transferAdvanced.exe
             build/windows-x64/Release/transferVideo.exe
             build/windows-x64/Release/transferProcesses.exe

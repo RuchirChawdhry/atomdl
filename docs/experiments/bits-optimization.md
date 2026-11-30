@@ -61,7 +61,7 @@ for raw logs and JSONL artifacts.
 ## Reproduce
 
 ```powershell
-cmake --preset windows-x64
+cmake --preset windows-x64 -DBUILD_IPC_EXPERIMENTS=ON
 cmake --build --preset release --parallel --target bitsOptimization transferVideo
 ctest --preset release -V -R '^bitsopt\.'
 ```
@@ -99,3 +99,7 @@ Setup failures are still reported, and native overlapped I/O events synchronize
 reads. This is a deliberate operating contract: unexpected runtime I/O failures
 are not retried or reported by the transport. Bounds checks on externally
 addressable variable-length protocol decoders remain for memory safety.
+
+## Experiment lifecycle
+
+These are one-off experiments, not routine regression tests. The default build and CTest registration exclude them. Enable `BUILD_IPC_EXPERIMENTS=ON` explicitly to reproduce measurements; configure with `OFF` to return to the normal regression suite. The dedicated completion and optimization workflows run only by explicit manual dispatch. Historical results are unchanged. Native application UI/event-loop and worker integration regression tests remain in normal CI.
