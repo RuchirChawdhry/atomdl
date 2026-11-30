@@ -141,11 +141,11 @@ int wmain(int argc,wchar_t** argv)
             {
                 const auto start=Clock::now();
                 auto load=std::async(std::launch::async,[&]{Exact(e,Request(server),server.Payload());});
-                const auto small=Clock::now();
+                const auto smallResource=Clock::now();
                 Exact(e==Engine::Bits?Engine::WinHttp:Engine::Bits,Request(server),server.Payload());
                 load.get();
                 std::cout<<"experiment="<<(id==L"E19"?"E19":"E26")<<" primary="<<Name(e)
-                    <<" competing_elapsed_ms="<<Ms(small)<<" overall_ms="<<Ms(start)<<" peak_gets="<<server.peakGets<<'\n';
+                    <<" competing_elapsed_ms="<<Ms(smallResource)<<" overall_ms="<<Ms(start)<<" peak_gets="<<server.peakGets<<'\n';
             }
         }
         else if(id==L"E20")
@@ -225,11 +225,11 @@ int wmain(int argc,wchar_t** argv)
         }
         else if(id==L"E25")
         {
-            HttpServer large(8*1024*1024,3), small(128);
+            HttpServer large(8*1024*1024,3), smallResource(128);
             for(auto e:{Engine::Bits,Engine::WinHttp})
             {
                 auto longTask=std::async(std::launch::async,[&]{Exact(e,Request(large),large.Payload());});
-                Workload(e,small,100,8,"E25.small");
+                Workload(e,smallResource,100,8,"E25.smallResource");
                 longTask.get();
             }
         }

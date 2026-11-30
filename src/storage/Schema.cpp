@@ -127,7 +127,7 @@ void EnsureMetadata(JET_SESID session, JET_DBID database)
             throw std::runtime_error("Unsupported schema version");
         if (current[0] != L'4')
         {
-            constexpr wchar_t next[] = L"3";
+            constexpr wchar_t next[] = L"4";
             CheckJet(JetPrepareUpdate(session, table, JET_prepReplace), "Prepare schema migration");
             CheckJet(JetSetColumn(session, table, value.columnid, next, sizeof(wchar_t), 0, nullptr), "Set schema version 4");
             CheckJet(JetUpdate(session, table, nullptr, 0, nullptr), "Migrate schema version");
