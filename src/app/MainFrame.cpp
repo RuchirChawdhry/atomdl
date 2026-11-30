@@ -158,7 +158,7 @@ void MainFrame::OnTransferInspector()
 
 void MainFrame::OnAbout()
 {
-    AfxMessageBox(L"AtomDL 0.6.2 (development)\nExperimental Windows-native download manager.");
+    AfxMessageBox(L"AtomDL 0.6.3 (development)\nExperimental Windows-native download manager.");
 }
 
 void MainFrame::ResizeSidebar(int width)
@@ -838,8 +838,7 @@ void MainFrame::PublishNativeState()
 void MainFrame::NotifyNativeState()
 {
     if (!stateObserver) return;
-    const ipc::StateNotice notice{reinterpret_cast<ULONG_PTR>(GetSafeHwnd()), ++stateRevision,
-        GetCurrentProcessId()};
+    const ipc::StateNotice notice{reinterpret_cast<ULONG_PTR>(GetSafeHwnd())};
     stateObserver->Write(std::as_bytes(std::span{&notice, 1}));
 }
 

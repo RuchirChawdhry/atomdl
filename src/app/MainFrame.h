@@ -84,7 +84,6 @@ private:
     void PublishNativeState();
     void NotifyNativeState();
     std::optional<ipc::DatagramSender> stateObserver;
-    std::uint64_t stateRevision = 0;
     bool propertiesReady = false;
     atoms::WindowProperties nativeProperties;
     void LayoutContent();

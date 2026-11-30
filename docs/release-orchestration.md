@@ -1,7 +1,7 @@
 # Event-driven release orchestration
 
 The Windows CI workflow no longer queries other workflow runs or waits in
-sleep/retry loops. A main-branch push explicitly marked `[publish-v0.6.2]`
+sleep/retry loops. A main-branch push explicitly marked `[publish-v0.6.3]`
 starts a same-run reusable screenshot capture job alongside the Windows test
 job. The release job depends on both successful jobs and downloads their
 same-run artifacts; GitHub Actions handles scheduling.
