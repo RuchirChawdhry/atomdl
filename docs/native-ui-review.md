@@ -61,3 +61,11 @@ Use installed Segoe Fluent Icons when available, otherwise Segoe MDL2 Assets. Ra
 | Settings | Settings | E713 |
 
 Category icons: Download E896, Stopwatch E916, Play E768, Pause E769, Completed E930, Warning E7BA, Cancel E711. Command IDs, labels, enablement and native controls are unchanged. The interface test inspects all normal and disabled image lists for the expected counts, sizes and nonempty alpha pixels; existing screenshots exercise rendering in the application. This verifies fixed 96-DPI design sizes, not per-monitor DPI scaling or theme changes on Windows 11.
+
+## v0.6.6 — classic Visual Studio 2008 appearance
+
+Use `CMFCVisualManagerVS2008` through `CMFCVisualManager::SetDefaultManager` before constructing the frame. This class is used in Microsoft's [TouchDemo MFC sample](https://github.com/microsoft/VCSamples/blob/master/VC2010Samples/MFC/WindowsTouch/TouchDemo/MainFrm.cpp). The [Visual C++ 2008 Feature Pack](https://learn.microsoft.com/en-us/archive/msdn-magazine/2008/may/beef-up-windows-apps-with-the-visual-c-2008-feature-pack) introduced the enhanced frame and control bars.
+
+Migrate CWinApp/CFrameWnd to CWinAppEx/CFrameWndEx, CToolBar to CMFCToolBar, and CStatusBar to CMFCStatusBar. Use native docking layout for the bars and retain the existing menu resource and native HMENU (including current menu automation). Restore the project's earlier colored bitmap strips for the period-appropriate toolbar artwork; these are existing project assets, not extracted Windows XP icons. Keep system file icons and distinct category glyphs from v0.6.5. Use Tahoma and classic common-control borders and list/tree/header themes with denser tree rows. No custom visual manager, Direct2D or OS-wide theme changes. The actual OS nonclient title bar remains Windows-managed; this is an XP-era application appearance, not Windows XP compatibility.
+
+The interface test verifies the exact visual manager runtime class, locked toolbar image sizes, button counts, category icons, sorting/filtering, and sidebar visibility. Existing UI and screenshot CI cover the new control bars. The appearance requires visual inspection of generated screenshots; no Windows 11 or high-DPI verification is claimed.

@@ -161,7 +161,7 @@ void MainFrame::OnTransferInspector()
 
 void MainFrame::OnAbout()
 {
-    AfxMessageBox(L"AtomDL 0.6.5 (development)\nExperimental Windows-native download manager.");
+    AfxMessageBox(L"AtomDL 0.6.6 (development)\nExperimental Windows-native download manager.");
 }
 
 void MainFrame::ResizeSidebar(int width)

@@ -4,6 +4,7 @@ on:
     branches:
       - 'feat/v0.6.4-*'
       - 'feat/v0.6.5-*'
+      - 'feat/v0.6.6-*'
     paths:
       - 'src/app/**'
       - 'src/ipc/**'
