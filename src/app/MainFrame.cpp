@@ -418,33 +418,41 @@ bool MainFrame::TestInterface()
         }
         return true;
     };
-    // Native layout must reserve distinct image and label areas.
-    const auto validToolbar = [](CMFCToolBar& bar, BOOL below, int count)
+    // Classic toolbars are icon-only, with compact command cells and separators.
+    const auto validToolbar = [](CMFCToolBar& bar, int count, int separators)
     {
-        if (bar.AreTextLabels() != below || bar.GetCount() != count)
+        if (bar.AreTextLabels() || bar.GetCount() != count)
             return false;
         const CSize image = bar.GetLockedImageSize();
         const CSize cell = bar.GetButtonSize();
-        if (cell.cx > image.cx + 10 || cell.cy > image.cy + 10)
+        if (image.cx != 16 || image.cy != 16 ||
+            cell.cx > 26 || cell.cy > 26)
             return false;
+        int seenSeparators = 0;
         for (int index = 0; index < count; ++index)
         {
             const CMFCToolBarButton* button = bar.GetButton(index);
-            if (!button->m_bImage || !button->m_bText ||
-                button->m_bTextBelow != below || button->m_strText.IsEmpty())
+            if (button->m_nStyle & TBBS_SEPARATOR)
+            {
+                ++seenSeparators;
+                continue;
+            }
+            if (!button->m_bImage || button->m_bText ||
+                button->m_bTextBelow || button->m_strText.IsEmpty())
                 return false;
             const CRect bounds = button->Rect();
-            if (below ? bounds.Height() <= image.cy + 10 :
-                        bounds.Width() <= image.cx + 10)
+            if (bounds.Width() < 16 || bounds.Height() < 16 ||
+                bounds.Width() > 30 || bounds.Height() > 30)
                 return false;
         }
-        return true;
+        return seenSeparators == separators;
     };
     // Check the real image wells: the MFC icon ingestion must preserve 32-bit alpha.
     const auto validWell = [](CMFCToolBar& bar, int count, int size)
     {
         auto* images = bar.GetLockedImages();
-        if (images->GetCount() != count || images->GetImageSize() != CSize(size, size) ||
+        const SIZE dimensions = images->GetImageSize();
+        if (images->GetCount() != count || dimensions.cx != size || dimensions.cy != size ||
             images->GetBitsPerPixel() != 32)
             return false;
         BITMAP bitmap{};
@@ -478,20 +486,20 @@ bool MainFrame::TestInterface()
         }
         return true;
     };
-    if (!validWell(downloadToolbar, 7, 32) || !validWell(viewToolbar, 4, 16))
+    if (!validWell(downloadToolbar, 7, 16) || !validWell(viewToolbar, 4, 16))
         return false;
-    if (!validToolbar(downloadToolbar, TRUE, 7) ||
-        !validToolbar(viewToolbar, FALSE, 4))
+    if (!validToolbar(downloadToolbar, 9, 2) ||
+        !validToolbar(viewToolbar, 5, 1))
         return false;
     if (!CMFCVisualManager::GetInstance()->IsKindOf(RUNTIME_CLASS(CMFCVisualManagerVS2008)) ||
         !downloadToolbar.IsLocked() || !viewToolbar.IsLocked() ||
-        downloadToolbar.GetLockedImageSize() != CSize(32, 32) ||
+        downloadToolbar.GetLockedImageSize() != CSize(16, 16) ||
         viewToolbar.GetLockedImageSize() != CSize(16, 16) ||
         !validImages(categories.GetImageList(TVSIL_NORMAL), 7, 16))
         return false;
     if (::GetMenuItemCount(::GetMenu(GetSafeHwnd())) != 5 ||
-        downloadToolbar.GetCount() != 7 ||
-        viewToolbar.GetCount() != 4 ||
+        downloadToolbar.GetCount() != 9 ||
+        viewToolbar.GetCount() != 5 ||
         categories.GetCount() != 7 || downloads.GetHeaderCtrl()->GetItemCount() != 10 ||
         downloads.GetItemCount() != 7)
         return false;

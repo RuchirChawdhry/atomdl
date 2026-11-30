@@ -10,7 +10,7 @@ bool CategoryTree::CreateTree(CWnd* parent)
     const wchar_t* labels[] = {L"All downloads", L"Queued", L"Downloading",
         L"Paused", L"Completed", L"Failed", L"Cancelled"};
     const ui::NativeIcon sources[] = {{SIID_FOLDEROPEN}, {SIID_SLOWFILE},
-        {SIID_NETWORKCONNECT, L"shell32.dll", 25}, {SIID_SLOWFILE, L"shell32.dll", 26},
+        {SIID_NETWORKCONNECT, L"shell32.dll", 246}, {SIID_SLOWFILE},
         {SIID_INFO}, {SIID_WARNING}, {SIID_ERROR}};
     if (!ui::CreateNativeImages(icons, sources, 16))
         return false;
