@@ -138,13 +138,15 @@ int wmain(int argc, wchar_t** argv)
 {
     try
     {
-        Require(argc == 2, "AtomDL executable required");
+        Require(argc == 2 || argc == 3, "AtomDL executable required");
+        const bool winhttp = argc == 3 && std::wstring_view(argv[2]) == L"winhttp";
         HttpServer server(16 * 1024 * 1024, 20);
         const TestDirectory directory(L"bits-gui");
         const std::filesystem::path root = directory.path / L"db";
         const std::wstring arguments = L"--catalog-path \"" + root.wstring() + L"\"";
         storage::DownloadRecord record;
         record.url = server.Url();
+        if (winhttp) record.engine = transfer::Engine::WinHttp;
         record.filename = L"payload.bin";
         record.destinationPath = (directory.path / L"payload.bin").wstring();
         record.dateAdded = 134405280000000000LL;
@@ -168,25 +170,44 @@ int wmain(int argc, wchar_t** argv)
             HWND dialog = Find(pid, L"Choose download destination");
             Save(dialog);
             rows.Wait(1, 0, 6, L"Downloading");
+            if (winhttp) Sleep(750);
             PostMessageW(window, WM_COMMAND, ID_DOWNLOAD_PAUSE, 0);
             rows.Wait(1, 0, 6, L"Paused");
             PostMessageW(window, WM_COMMAND, ID_DOWNLOAD_PROPERTIES, 0);
             HWND properties = Find(pid, L"Download properties");
             wchar_t text[2048]{};
             SendMessageW(GetDlgItem(properties, IDC_BITS_DETAILS), WM_GETTEXT, 2048, reinterpret_cast<LPARAM>(text));
-            Require(std::wstring_view(text).find(L"Job GUID:") != std::wstring_view::npos, "Native properties");
+            Require(std::wstring_view(text).find(winhttp ? L"WinHTTP" : L"Job GUID:") != std::wstring_view::npos, "Native properties");
             PostMessageW(properties, WM_COMMAND, IDOK, 0);
-            PostMessageW(window, WM_COMMAND, ID_BITS_PRIORITY_HIGH, 0);
-            PostMessageW(window, WM_COMMAND, ID_BITS_PRIORITY_FOREGROUND, 0);
+            if (!winhttp)
+            {
+                PostMessageW(window, WM_COMMAND, ID_BITS_PRIORITY_HIGH, 0);
+                PostMessageW(window, WM_COMMAND, ID_BITS_PRIORITY_FOREGROUND, 0);
+            }
             PostMessageW(window, WM_COMMAND, ID_DOWNLOAD_START, 0);
             rows.Wait(1, 0, 6, L"Downloading");
-            PostMessageW(window, WM_CLOSE, 0, 0);
-            child.Wait();
+            if (winhttp)
+            {
+                Sleep(750);
+                child.Kill();
+                Require(!std::filesystem::exists(record.destinationPath), "Process exit before finalization");
+            }
+            else
+            {
+                PostMessageW(window, WM_CLOSE, 0, 0);
+                child.Wait();
+            }
         }
         {
             ChildProcess child(argv[1], arguments);
             HWND window = Find(GetProcessId(child.Handle()), L"AtomDL");
             RemoteList rows(child.Handle(), GetDlgItem(window, IDC_DOWNLOADS));
+            if (winhttp)
+            {
+                rows.Wait(1, 0, 6, L"Paused");
+                rows.Select(0);
+                PostMessageW(window, WM_COMMAND, ID_DOWNLOAD_START, 0);
+            }
             rows.Wait(1, 0, 6, L"Completed");
             Require(rows.Text(0, 3) == L"100%", "Completed progress");
             PostMessageW(window, WM_CLOSE, 0, 0);
@@ -198,13 +219,14 @@ int wmain(int argc, wchar_t** argv)
             {
                 storage::DownloadStore store(database);
                 const auto saved = store.Get(record.id);
-                Require(saved && saved->bitsJobId && saved->status == DownloadStatus::Completed &&
-                    saved->bitsState == BG_JOB_STATE_ACKNOWLEDGED &&
+                Require(saved && saved->engine == record.engine && saved->status == DownloadStatus::Completed &&
+                    (winhttp ? !saved->bitsJobId && !saved->winHttpValidator.empty() : saved->bitsJobId && saved->bitsState == BG_JOB_STATE_ACKNOWLEDGED) &&
                     saved->downloadedBytes == static_cast<std::int64_t>(server.Payload().size()), "Persisted final state");
             }
             database.Close();
         }
-        std::cout << "bits_gui_start_save_pause_resume_properties_restart=passed bytes=" << server.Payload().size() << '\n';
+        if (winhttp) Require(server.ranges > 0, "WinHTTP resumed byte range");
+        std::cout << (winhttp ? "winhttp" : "bits") << "_gui_start_save_pause_resume_properties_restart=passed bytes=" << server.Payload().size() << '\n';
         return 0;
     }
     catch (const std::exception& error) { std::cerr << error.what() << '\n'; return 1; }
