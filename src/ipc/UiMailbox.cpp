@@ -1,45 +1,59 @@
 #include "UiMailbox.h"
+#include <stdexcept>
 
+namespace ipc
+{
 UiMailbox::~UiMailbox()
 {
-    if (pending)
-    {
-        CancelIoEx(receiver, &operation);
-        DWORD bytes = 0;
-        GetOverlappedResult(receiver, &operation, &bytes, TRUE);
-    }
-    if (receiver != INVALID_HANDLE_VALUE)
-        CloseHandle(receiver);
-    if (event != nullptr)
-        CloseHandle(event);
+    Close();
 }
 
-bool UiMailbox::Open(const wchar_t* name)
+void UiMailbox::Open(const wchar_t* name, DWORD capacity)
 {
-    receiver = CreateMailslotW(name, sizeof(progress), MAILSLOT_WAIT_FOREVER, nullptr);
+    buffer.resize(capacity);
+    receiver = CreateMailslotW(name, capacity, MAILSLOT_WAIT_FOREVER, nullptr);
     if (receiver == INVALID_HANDLE_VALUE)
-        return false;
-
-    event = CreateEventW(nullptr, TRUE, FALSE, nullptr);
-    if (!event) return false;
+        throw std::runtime_error("CreateMailslotW UI: " + std::to_string(GetLastError()));
     Arm();
-    return true;
 }
 
 void UiMailbox::Arm()
 {
-    ResetEvent(event);
-    operation = OVERLAPPED{};
-    operation.hEvent = event;
-    DWORD bytes = 0;
-    ReadFile(receiver, &progress, sizeof(progress), &bytes, &operation);
+    operation = {};
+    operation.hEvent = reinterpret_cast<HANDLE>(this);
+    ready = false;
     pending = true;
+    ReadFileEx(receiver, buffer.data(), static_cast<DWORD>(buffer.size()), &operation, Complete);
 }
 
-std::uint32_t UiMailbox::Take()
+VOID CALLBACK UiMailbox::Complete(DWORD, DWORD bytes, LPOVERLAPPED overlapped)
 {
-    DWORD bytes = 0;
-    GetOverlappedResult(receiver, &operation, &bytes, FALSE);
-    pending = false;
-    return progress;
+    auto& self = *reinterpret_cast<UiMailbox*>(overlapped->hEvent);
+    self.length = bytes;
+    self.pending = false;
+    self.ready = true;
+}
+
+std::span<const std::byte> UiMailbox::TakeView()
+{
+    ready = false;
+    return {buffer.data(), length};
+}
+
+void UiMailbox::Close()
+{
+    if (receiver == INVALID_HANDLE_VALUE)
+        return;
+    if (pending)
+    {
+        CancelIoEx(receiver, &operation);
+        // APC delivery, not just kernel I/O completion, ends the lifetime of
+        // the OVERLAPPED and its owning buffer. Drain on the issuing thread.
+        while (pending)
+            SleepEx(INFINITE, TRUE);
+    }
+    CloseHandle(receiver);
+    receiver = INVALID_HANDLE_VALUE;
+    ready = false;
+}
 }
