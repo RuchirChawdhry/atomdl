@@ -1,5 +1,6 @@
 #include "../../tools/fixtures/HttpServer.h"
 #include "Transfer.h"
+#include "BitsOnDemand.h"
 #include "../esent/TestDirectory.h"
 #include "../esent/ChildProcess.h"
 #include <vfw.h>
@@ -69,7 +70,7 @@ std::size_t Find(const std::vector<char>& bytes, const char* tag)
     return static_cast<std::size_t>(found-bytes.begin());
 }
 }
-int main()
+int main(int argc,char** argv)
 {
     try
     {
@@ -90,7 +91,39 @@ int main()
         const auto retrieve=[](transfer::Engine engine, const transfer::Request& request) {
             return std::async(std::launch::async,[engine,request]{return transfer::Fetch(engine,request).body;}).get();
         };
-        for (auto engine:{transfer::Engine::Bits,transfer::Engine::WinHttp})
+        if (argc==2 && std::string_view(argv[1])=="on-demand")
+        {
+            // Keep the on-demand session on one MTA thread and verify its returned
+            // pixels on the native AVI decoder's original apartment.
+            struct Frame{unsigned timestamp;std::vector<char> pixels;double milliseconds;std::uint64_t transferred;};
+            const auto frames=std::async(std::launch::async,[&]{
+                transfer::Request request;request.url=server.Url(L"/video.avi");request.noProxy=true;
+                transfer::BitsOnDemand reader(request);
+                const auto entries=reader.Read({index+8,Read32(avi,index+4)});
+                std::vector<Frame> result;
+                for(unsigned timestamp:{1500U,100U,900U,1500U})
+                {
+                    const auto start=std::chrono::steady_clock::now();
+                    const unsigned entry=timestamp/100*16;
+                    auto pixels=reader.Read({movi+Read32(entries,entry+8)+8,Read32(entries,entry+12)});
+                    result.push_back({timestamp,std::move(pixels),std::chrono::duration<double,std::milli>(
+                        std::chrono::steady_clock::now()-start).count(),reader.NetworkBytes()});
+                }
+                Require(reader.RangeNotifications()>0,"Video range notifications");
+                return result;
+            }).get();
+            for(const auto& frame:frames)
+            {
+                auto* dib=static_cast<BITMAPINFOHEADER*>(AVIStreamGetFrame(decoder,static_cast<LONG>(frame.timestamp/100)));
+                Require(dib && dib->biBitCount==24 && dib->biWidth==2 && dib->biHeight==2,"Native decoded frame format");
+                const auto* reference=reinterpret_cast<const char*>(dib)+dib->biSize;
+                Require(frame.pixels.size()==16 && std::equal(frame.pixels.begin(),frame.pixels.end(),reference),"On-demand remote frame equals native decoder");
+                std::cout<<"video_engine=bits_ondemand timestamp_ms="<<frame.timestamp<<" seek_ms="<<frame.milliseconds
+                    <<" bits_transferred_bytes="<<frame.transferred<<" video_size="<<avi.size()<<'\n';
+            }
+            Require(frames.back().transferred==frames[frames.size()-2].transferred,"Cached video seek");
+        }
+        else for (auto engine:{transfer::Engine::Bits,transfer::Engine::WinHttp})
         {
             transfer::Request request; request.url=server.Url(L"/video.avi"); request.noProxy=true;
             request.range=transfer::Range{index+8,Read32(avi,index+4)};
