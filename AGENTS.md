@@ -39,3 +39,8 @@ Explore the practical limits of native Windows facilities through a functional d
 - Retain the VS2008 visual manager and compact classic toolbar design. Use installed Windows HICON resources; do not bundle bitmap strips or rasterize icon fonts. Verify actual icon semantics, clarity, spacing, alignment, disabled states, and layout from screenshots.
 - Use WinApp CLI for all screenshots: `winapp ui screenshot -w <hwnd> --output <path> --json`. Use the default window capture; add `--capture-screen` only for popup/menu scenarios requiring screen composition. Reuse the setup action and capture approach in browser-test. Do not implement a PrintWindow, BitBlt, GDI+, or other custom capture fallback. Scenario setup and verification can use native APIs; WinApp must perform the capture.
 - Upload the first screenshot before the full suite. Inspect rendered screenshots against the supplied visual references. A passing build or UI test alone is not visual acceptance. If screenshots cannot be inspected, state that limitation explicitly.
+
+## Host-independent preflight
+
+- Before pushing a change, run `python tools/check_source.py` on the available host. It checks application resource references and numeric IDs, version consistency, and static MFC menu resource dependencies. Do not use a Windows runner for checks that can run on the current host.
+- Compile and test portable C++ logic with the available host compiler when applicable. Verify API signatures against the corresponding SDK/framework declarations; check configuration and inspect captured images locally. State separately what still requires native Windows integration.

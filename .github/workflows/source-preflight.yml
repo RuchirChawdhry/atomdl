@@ -1,0 +1,17 @@
+name: Source preflight
+on:
+  push:
+    paths-ignore:
+      - 'screenshots/**'
+  pull_request:
+    paths-ignore:
+      - 'screenshots/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  source:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - run: python3 tools/check_source.py
