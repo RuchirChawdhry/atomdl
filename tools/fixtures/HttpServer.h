@@ -13,6 +13,8 @@
 #include <utility>
 #include <mutex>
 #include <sstream>
+#include <iostream>
+#include <syncstream>
 
 // Deterministic loopback server for BITS. No external network or software.
 class HttpServer final
@@ -165,7 +167,8 @@ private:
         {
             std::string packet = field("bits-packet-type");
             std::transform(packet.begin(), packet.end(), packet.begin(), [](unsigned char c) { return static_cast<char>(tolower(c)); });
-            const std::string session = "{A70D1000-1357-4321-9876-123456789ABC}";
+            const std::string session = "{a70d1000-1357-4321-9876-123456789abc}";
+            std::osyncstream(std::cout) << "bits_upload_packet=" << packet << " header=" << request.substr(0,request.find("\r\n\r\n")) << '\n';
             std::string response = "HTTP/1.1 200 OK\r\nBITS-Packet-Type: Ack\r\n";
             if (packet == "create-session")
             {
@@ -180,7 +183,9 @@ private:
             }
             else if (packet == "fragment")
             {
-                if (field("bits-session-id") != session) return;
+                std::string receivedSession = field("bits-session-id");
+                std::transform(receivedSession.begin(), receivedSession.end(), receivedSession.begin(), [](unsigned char c) { return static_cast<char>(tolower(c)); });
+                if (receivedSession != session) return;
                 const auto length = std::stoull(field("content-length"));
                 if (length > 1024 * 1024) return;
                 if (!field("expect").empty())
@@ -229,7 +234,7 @@ private:
         }
         if (request.find(" /rest ") != std::string::npos || request.find(" /rss ") != std::string::npos)
         {
-            const unsigned version = head ? changes.load() : ++changes;
+            const unsigned version = changes.load();
             const std::string body = request.find(" /rest ") != std::string::npos ?
                 "{\"version\":" + std::to_string(version) + "}" :
                 "<?xml version=\"1.0\"?><rss version=\"2.0\"><channel><title>AtomDL</title><link>http://example.org</link><description>Revision " +

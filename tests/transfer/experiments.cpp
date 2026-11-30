@@ -132,6 +132,7 @@ int main(int argc, char** argv)
                 request.dynamic = true;
                 for (unsigned version = 1; version <= 3; ++version)
                 {
+                    server.changes = version;
                     const std::string expected = id == "E03" ? "{\"version\":" + std::to_string(version) + "}" :
                         "<?xml version=\"1.0\"?><rss version=\"2.0\"><channel><title>AtomDL</title><link>http://example.org</link><description>Revision " +
                         std::to_string(version) + "</description></channel></rss>";
