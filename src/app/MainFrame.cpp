@@ -1,5 +1,6 @@
 #include "MainFrame.h"
 #include <afxvisualmanagervs2008.h>
+#include <afxtoolbarbutton.h>
 #include <afxdockingmanager.h>
 #include "../ipc/StateNotice.h"
 #include "../ipc/DatagramMailbox.h"
@@ -417,6 +418,31 @@ bool MainFrame::TestInterface()
         }
         return true;
     };
+    // Native layout must reserve distinct image and label areas.
+    const auto validToolbar = [](CMFCToolBar& bar, BOOL below, int count)
+    {
+        if (bar.AreTextLabels() != below || bar.GetCount() != count)
+            return false;
+        const CSize image = bar.GetLockedImageSize();
+        const CSize cell = bar.GetButtonSize();
+        if (cell.cx > image.cx + 10 || cell.cy > image.cy + 10)
+            return false;
+        for (int index = 0; index < count; ++index)
+        {
+            const CMFCToolBarButton* button = bar.GetButton(index);
+            if (!button->m_bImage || !button->m_bText ||
+                button->m_bTextBelow != below || button->m_strText.IsEmpty())
+                return false;
+            const CRect bounds = button->Rect();
+            if (below ? bounds.Height() <= image.cy + 10 :
+                        bounds.Width() <= image.cx + 10)
+                return false;
+        }
+        return true;
+    };
+    if (!validToolbar(downloadToolbar, TRUE, 7) ||
+        !validToolbar(viewToolbar, FALSE, 4))
+        return false;
     if (!CMFCVisualManager::GetInstance()->IsKindOf(RUNTIME_CLASS(CMFCVisualManagerVS2008)) ||
         !downloadToolbar.IsLocked() || !viewToolbar.IsLocked() ||
         downloadToolbar.GetLockedImageSize() != CSize(24, 24) ||
