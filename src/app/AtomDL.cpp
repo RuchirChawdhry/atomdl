@@ -61,7 +61,20 @@ public:
         }
 
         m_pMainWnd = frame;
-        const CString command(m_lpCmdLine);
+        CString command(m_lpCmdLine);
+        const CString observerOption(L"--state-observer ");
+        if (command.Left(observerOption.GetLength()) == observerOption)
+        {
+            const int end = command.Find(L' ', observerOption.GetLength());
+            if (end < 0)
+            {
+                exitCode = 1;
+                frame->DestroyWindow();
+                return FALSE;
+            }
+            frame->SetStateObserver(command.Mid(observerOption.GetLength(), end - observerOption.GetLength()).GetString());
+            command = command.Mid(end + 1);
+        }
         if (!frame->CreateControls(command == L"--demo" || command == L"--mailslot-ui-test" ||
                                    command == L"--mailslot-loop-test" || command == L"--interface-test"))
         {

@@ -1,4 +1,6 @@
 #include "MainFrame.h"
+#include "../ipc/StateNotice.h"
+#include "../ipc/DatagramMailbox.h"
 #include "../ui/DemoRecords.h"
 #include "../ui/CatalogDisplay.h"
 #include "../ui/AddUrlDialog.h"
@@ -37,6 +39,7 @@ BEGIN_MESSAGE_MAP(MainFrame, CFrameWnd)
     ON_NOTIFY(LVN_COLUMNCLICK, IDC_DOWNLOADS, &MainFrame::OnColumnClick)
     ON_COMMAND(ID_FILE_QUIT, &MainFrame::OnQuit)
     ON_COMMAND(ID_HELP_ABOUT, &MainFrame::OnAbout)
+    ON_COMMAND(ID_TRANSFER_INSPECTOR, &MainFrame::OnTransferInspector)
 END_MESSAGE_MAP()
 
 bool MainFrame::CreateControls(bool demonstration)
@@ -71,7 +74,7 @@ bool MainFrame::CreateControls(bool demonstration)
     nativeProperties.Identify(downloads.GetSafeHwnd(), L"AtomDL.DownloadList");
     nativeProperties.Identify(downloads.GetHeaderCtrl()->GetSafeHwnd(), L"AtomDL.DownloadHeader");
 
-    nativeProperties.Set(GetSafeHwnd(), L"AtomDL.SchemaVersion", 3);
+    nativeProperties.Set(GetSafeHwnd(), L"AtomDL.SchemaVersion", 4);
     nativeProperties.Set(GetSafeHwnd(), L"AtomDL.DemoMode", demonstration);
     nativeProperties.Set(GetSafeHwnd(), L"AtomDL.ProcessId", GetCurrentProcessId());
     statusBar.ShowProgress(demonstration);
@@ -144,9 +147,18 @@ void MainFrame::OnQuit()
     SendMessage(WM_CLOSE);
 }
 
+void MainFrame::OnTransferInspector()
+{
+    wchar_t path[MAX_PATH]{};
+    GetModuleFileNameW(nullptr, path, MAX_PATH);
+    const auto inspector = std::filesystem::path(path).parent_path() / L"TransferInspector.exe";
+    if (reinterpret_cast<INT_PTR>(ShellExecuteW(GetSafeHwnd(), L"open", inspector.c_str(), nullptr, nullptr, SW_SHOWNORMAL)) <= 32)
+        AfxMessageBox(L"TransferInspector.exe is not available.");
+}
+
 void MainFrame::OnAbout()
 {
-    AfxMessageBox(L"AtomDL 0.5.0\nExperimental Windows-native download manager.");
+    AfxMessageBox(L"AtomDL 0.6.1 (development)\nExperimental Windows-native download manager.");
 }
 
 void MainFrame::ResizeSidebar(int width)
@@ -772,6 +784,7 @@ void MainFrame::OnProperties()
     text += L"\r\nEngine: " + std::wstring(record->engine == transfer::Engine::WinHttp ? L"WinHTTP" : L"BITS");
     if (record->engine == transfer::Engine::WinHttp)
     {
+        text += L"\r\nSegments: " + std::to_wstring(record->winHttpSegments) + L"\r\nBandwidth cap (bytes/s; 0 unlimited): " + std::to_wstring(record->winHttpBytesPerSecond);
         ShowProperties(text);
         return;
     }
@@ -817,10 +830,32 @@ void MainFrame::PublishNativeState()
     nativeProperties.Set(window, L"AtomDL.ActiveTransfers", storageSlot.empty() ?
         static_cast<ULONG_PTR>(downloads.ActiveCount()) : incomingActive);
     nativeProperties.Set(window, L"AtomDL.VisibleRows", downloads.GetItemCount());
+    ULONG_PTR bitsActive = 0, winHttpActive = 0;
+    for (const auto& [id, record] : catalogRecords)
+        if (record.status == DownloadStatus::Downloading)
+        {
+            if (record.engine == transfer::Engine::Bits) ++bitsActive;
+            else ++winHttpActive;
+        }
+    nativeProperties.Set(window, L"AtomDL.BitsActive", bitsActive);
+    nativeProperties.Set(window, L"AtomDL.WinHttpActive", winHttpActive);
+    NotifyNativeState();
+}
+
+void MainFrame::NotifyNativeState()
+{
+    if (stateObserver.empty()) return;
+    const ipc::StateNotice notice{reinterpret_cast<ULONG_PTR>(GetSafeHwnd()), ++stateRevision,
+        GetCurrentProcessId()};
+    // The optional observer is not a state store: it only receives a wake-up.
+    // Losing an observer must not disrupt the main application.
+    try { ipc::Send(stateObserver.c_str(), std::as_bytes(std::span{&notice, 1})); }
+    catch (const std::exception& error) { OutputDebugStringA(error.what()); }
 }
 
 void MainFrame::PublishEndpoints()
 {
     nativeProperties.Set(GetSafeHwnd(), L"AtomDL.EndpointFlags",
         1 | (storageSlot.empty() ? 0 : 2) | (bitsEnabled ? 4 : 0));
+    NotifyNativeState();
 }

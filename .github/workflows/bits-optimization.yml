@@ -1,0 +1,65 @@
+name: BITS optimization
+on:
+  push:
+    branches:
+      - 'feat/v0.6.1-*'
+      - main
+    paths:
+      - 'src/transfer/**'
+      - 'tests/transfer/**'
+      - 'tools/fixtures/**'
+      - '.github/workflows/bits-optimization.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: bits-optimization-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  experiments:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - profile: capabilities
+            filter: '^bitsopt\.(callbacks|delivery|on-demand|cancel|video)$'
+          - profile: latency
+            filter: '^bitsopt\.latency$'
+          - profile: throughput
+            filter: '^bitsopt\.throughput$'
+          - profile: bulk
+            filter: '^bitsopt\.bulk$'
+          - profile: ipc-latency
+            filter: '^bitsopt\.ipc-latency$'
+          - profile: ipc-throughput
+            filter: '^bitsopt\.ipc-throughput$'
+          - profile: ipc-bulk
+            filter: '^bitsopt\.ipc-bulk$'
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - run: cmake --preset windows-x64 -DBUILD_SCREENSHOTS=OFF
+      - run: cmake --build --preset release --parallel --target bitsOptimization transferVideo
+      - name: Run matched optimization workloads
+        shell: pwsh
+        run: |
+          ctest --preset release -V -R '${{ matrix.filter }}' | Tee-Object -FilePath bits-optimization.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Extract JSON measurements
+        if: always()
+        shell: pwsh
+        run: |
+          if (Test-Path bits-optimization.log) {
+            $rows = @(Get-Content bits-optimization.log | ForEach-Object {
+              if ($_ -match '^\s*\d+:\s+(\{.*\})\s*$') { $Matches[1] }
+            })
+            Set-Content -Path bits-optimization.jsonl -Value $rows -Encoding utf8
+          }
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: bits-optimization-${{ matrix.profile }}
+          path: |
+            bits-optimization.log
+            bits-optimization.jsonl

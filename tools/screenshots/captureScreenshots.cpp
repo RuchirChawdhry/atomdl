@@ -468,12 +468,12 @@ int wmain(int argc, wchar_t** argv)
 {
     if (argc != 4)
     {
-        std::cerr << "Usage: captureScreenshots <AtomDL.exe> <output-directory> <scenario 1-26>\n";
+        std::cerr << "Usage: captureScreenshots <AtomDL.exe> <output-directory> <scenario 1-27>\n";
         return 1;
     }
 
     const int scenario = _wtoi(argv[3]);
-    if (scenario < 1 || scenario > 26)
+    if (scenario < 1 || scenario > 27)
         return 1;
 
     PROCESS_INFORMATION process{};
@@ -525,19 +525,19 @@ int wmain(int argc, wchar_t** argv)
             Require(sender != INVALID_HANDLE_VALUE, "Open UI mailslot");
         }
 
-        if (scenario == 26)
+        if (scenario == 26 || scenario == 27)
         {
             WaitForRows(GetDlgItem(window, IDC_DOWNLOADS), 7);
             const auto components = atoms::Discover();
-            Require(std::any_of(components.begin(), components.end(), [&process](const atoms::Component& item) {
+            if (scenario == 26) Require(std::any_of(components.begin(), components.end(), [&process](const atoms::Component& item) {
                 return item.process == process.dwProcessId && item.role == L"AtomDL.MainFrame";
             }), "Global atom discovery unavailable; do not capture an empty inspector as success");
-            const std::filesystem::path executable = std::filesystem::path(argv[1]).parent_path() / L"AtomInspector.exe";
+            const std::filesystem::path executable = std::filesystem::path(argv[1]).parent_path() / (scenario == 26 ? L"AtomInspector.exe" : L"TransferInspector.exe");
             std::wstring arguments = L"\"" + executable.wstring() + L"\"";
             Require(CreateProcessW(executable.c_str(), arguments.data(), nullptr, nullptr, FALSE, 0,
                 nullptr, nullptr, &startup, &inspector), "Launch Atom Inspector");
-            inspectorWindow = WaitForDialog(inspector.dwProcessId, L"Atom Inspector");
-            CaptureState(inspectorWindow, argv[2], L"26-atom-inspector.png");
+            inspectorWindow = WaitForDialog(inspector.dwProcessId, scenario == 26 ? L"Atom Inspector" : L"Transfer Engine Inspector");
+            CaptureState(inspectorWindow, argv[2], scenario == 26 ? L"26-atom-inspector.png" : L"27-transfer-inspector.png");
         }
         else if (scenario >= 20)
             CaptureBits(window, process.hProcess, scenario, argv[2], bitsRecord);

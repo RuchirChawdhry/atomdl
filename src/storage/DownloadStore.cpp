@@ -10,7 +10,7 @@ DownloadStore::DownloadStore(EsentDatabase& database) : session(database.Session
              "Open Downloads");
     const char* names[] = {"Id", "Url", "Filename", "DestinationPath", "Status", "TotalBytes",
         "DownloadedBytes", "DateAdded", "DateStarted", "DateCompleted", "DateModified", "ErrorCode",
-        "BitsJobId", "BitsState", "BitsPriority", "BitsErrorContext", "BitsErrorCount", "Engine", "WinHttpValidator"};
+        "BitsJobId", "BitsState", "BitsPriority", "BitsErrorContext", "BitsErrorCount", "Engine", "WinHttpValidator", "WinHttpSegments", "WinHttpBytesPerSecond"};
     try
     {
         for (std::size_t index = 0; index < columns.size(); ++index)
@@ -76,6 +76,8 @@ void DownloadStore::WriteFields(const DownloadRecord& record)
     SetOptional(BitsErrorCount, record.bitsErrorCount);
     Set(Engine, static_cast<std::uint8_t>(record.engine));
     SetText(WinHttpValidator, record.winHttpValidator);
+    Set(WinHttpSegments, record.winHttpSegments);
+    Set(WinHttpBytesPerSecond, record.winHttpBytesPerSecond);
 }
 
 std::int32_t DownloadStore::Insert(const DownloadRecord& record)
@@ -169,6 +171,8 @@ DownloadRecord DownloadStore::Read()
     record.bitsErrorCount = ReadOptional<std::int32_t>(BitsErrorCount);
     record.engine = static_cast<transfer::Engine>(ReadOptional<std::uint8_t>(Engine).value_or(static_cast<std::uint8_t>(transfer::Engine::Bits)));
     record.winHttpValidator = ReadText(WinHttpValidator);
+    record.winHttpSegments = ReadOptional<std::uint8_t>(WinHttpSegments).value_or(1);
+    record.winHttpBytesPerSecond = ReadOptional<std::int64_t>(WinHttpBytesPerSecond).value_or(0);
     return record;
 }
 

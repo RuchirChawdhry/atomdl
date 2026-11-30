@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(AtomDL VERSION 0.5.0 LANGUAGES C CXX RC)
+project(AtomDL VERSION 0.6.1 LANGUAGES C CXX RC)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -19,6 +19,7 @@ target_compile_definitions(AtomDL PRIVATE UNICODE _UNICODE)
 target_compile_options(AtomDL PRIVATE /W4 /permissive- /utf-8)
 
 add_subdirectory(tools/atomInspector)
+add_subdirectory(tools/transferInspector)
 
 option(BUILD_SCREENSHOTS "Build the native screenshot utility" ON)
 if(BUILD_SCREENSHOTS)

@@ -8,40 +8,16 @@ on:
     paths-ignore:
       - 'screenshots/**'
   workflow_dispatch:
-
 permissions:
   contents: read
 
 concurrency:
-  group: screenshots-${{ github.ref }}
+  group: screenshots-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   capture:
-    runs-on: windows-2022
-    timeout-minutes: 15
-    outputs:
-      count: ${{ steps.capture.outputs.count }}
-    steps:
-      - uses: actions/checkout@v7.0.1
-        with:
-          persist-credentials: false
-      - name: Configure screenshot build
-        run: cmake --preset windows-x64 -DBUILD_TESTING=OFF -DBUILD_SCREENSHOTS=ON
-      - name: Build application and capture utility
-        run: cmake --build --preset release --parallel --target AtomDL AtomInspector captureScreenshots
-      - name: Capture screenshots
-        id: capture
-        shell: pwsh
-        run: |
-          ./tools/screenshots/captureAll.ps1 -Executable build/windows-x64/Release/AtomDL.exe -Capture build/windows-x64/tools/screenshots/Release/captureScreenshots.exe -OutputDirectory screenshots
-      - name: Upload screenshots
-        if: always()
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          name: AtomDL-screenshots
-          path: screenshots/*.png
-          if-no-files-found: ignore
+    uses: ./.github/workflows/capture-screenshots.yml
 
   publish:
     needs: capture

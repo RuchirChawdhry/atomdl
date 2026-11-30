@@ -41,7 +41,9 @@ Response Fetch(Engine engine, const Request& request, const Sink& sink, const He
         throw std::invalid_argument("Invalid byte range");
     switch (engine)
     {
-    case Engine::Bits: return FetchBits(request, sink, headers);
+    case Engine::Bits:
+        if (request.bytesPerSecond) throw std::invalid_argument("BITS does not expose an exact per-request bandwidth cap");
+        return FetchBits(request, sink, headers);
     case Engine::WinHttp: return FetchWinHttp(request, sink, headers);
     }
     throw std::invalid_argument("Unknown transfer engine");

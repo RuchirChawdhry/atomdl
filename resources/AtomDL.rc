@@ -2,8 +2,8 @@
 #include "resource.h"
 
 VS_VERSION_INFO VERSIONINFO
- FILEVERSION 0,5,0,0
- PRODUCTVERSION 0,5,0,0
+ FILEVERSION 0,6,1,0
+ PRODUCTVERSION 0,6,1,0
  FILEFLAGSMASK 0x3fL
  FILEFLAGS 0
  FILEOS VOS_NT_WINDOWS32
@@ -15,9 +15,9 @@ BEGIN
         BLOCK "040904b0"
         BEGIN
             VALUE "FileDescription", "AtomDL"
-            VALUE "FileVersion", "0.5.0"
+            VALUE "FileVersion", "0.6.1"
             VALUE "ProductName", "AtomDL"
-            VALUE "ProductVersion", "0.5.0"
+            VALUE "ProductVersion", "0.6.1"
         END
     END
     BLOCK "VarFileInfo"
@@ -66,6 +66,7 @@ BEGIN
     POPUP "&Tools"
     BEGIN
         MENUITEM "&Settings...", ID_TOOLS_SETTINGS, GRAYED
+        MENUITEM "Transfer Engine Inspector...", ID_TRANSFER_INSPECTOR
     END
     POPUP "&Help"
     BEGIN
@@ -130,7 +131,7 @@ BEGIN
     ID_TOOLS_SETTINGS "Open application settings\nSettings"
 END
 
-IDD_ADD_URL DIALOGEX 0, 0, 300, 96
+IDD_ADD_URL DIALOGEX 0, 0, 300, 134
 STYLE DS_SETFONT | DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
 CAPTION "Add URL"
 FONT 9, "Segoe UI"
@@ -139,9 +140,13 @@ BEGIN
     EDITTEXT IDC_URL_EDIT, 7, 20, 286, 14, ES_AUTOHSCROLL | WS_TABSTOP
     LTEXT "Engine:", -1, 7, 39, 40, 10
     COMBOBOX IDC_TRANSFER_ENGINE, 50, 37, 116, 80, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
-    LTEXT "Adds a queued entry. Select Start to choose a destination.", -1, 7, 59, 286, 10
-    DEFPUSHBUTTON "Add", IDOK, 187, 75, 50, 14
-    PUSHBUTTON "Cancel", IDCANCEL, 243, 75, 50, 14
+    LTEXT "WinHTTP segments (1-16):", -1, 7, 59, 140, 10
+    EDITTEXT IDC_TRANSFER_SEGMENTS, 155, 57, 55, 14, ES_NUMBER | WS_TABSTOP
+    LTEXT "WinHTTP cap (KiB/s; 0 unlimited):", -1, 7, 77, 140, 10
+    EDITTEXT IDC_TRANSFER_RATE, 155, 75, 90, 14, ES_NUMBER | WS_TABSTOP
+    LTEXT "Adds a queued entry. Select Start to choose a destination.", -1, 7, 96, 286, 10
+    DEFPUSHBUTTON "Add", IDOK, 187, 113, 50, 14
+    PUSHBUTTON "Cancel", IDCANCEL, 243, 113, 50, 14
 END
 
 IDD_BITS_PROPERTIES DIALOGEX 0, 0, 340, 245

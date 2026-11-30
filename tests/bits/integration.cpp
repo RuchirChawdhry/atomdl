@@ -139,7 +139,8 @@ int wmain(int argc, wchar_t** argv)
     try
     {
         Require(argc == 2 || argc == 3, "AtomDL executable required");
-        const bool winhttp = argc == 3 && std::wstring_view(argv[2]) == L"winhttp";
+        const bool segmented = argc == 3 && std::wstring_view(argv[2]) == L"segmented";
+        const bool winhttp = segmented || (argc == 3 && std::wstring_view(argv[2]) == L"winhttp");
         HttpServer server(16 * 1024 * 1024, 20);
         const TestDirectory directory(L"bits-gui");
         const std::filesystem::path root = directory.path / L"db";
@@ -147,6 +148,7 @@ int wmain(int argc, wchar_t** argv)
         storage::DownloadRecord record;
         record.url = server.Url();
         if (winhttp) record.engine = transfer::Engine::WinHttp;
+        if (segmented) { record.winHttpSegments = 4; record.winHttpBytesPerSecond = 4 * 1024 * 1024; }
         record.filename = L"payload.bin";
         record.destinationPath = (directory.path / L"payload.bin").wstring();
         record.dateAdded = 134405280000000000LL;
@@ -220,13 +222,14 @@ int wmain(int argc, wchar_t** argv)
                 storage::DownloadStore store(database);
                 const auto saved = store.Get(record.id);
                 Require(saved && saved->engine == record.engine && saved->status == DownloadStatus::Completed &&
-                    (winhttp ? !saved->bitsJobId && !saved->winHttpValidator.empty() : saved->bitsJobId && saved->bitsState == BG_JOB_STATE_ACKNOWLEDGED) &&
+                    (winhttp ? !saved->bitsJobId && (segmented ? saved->winHttpValidator.empty() && saved->winHttpSegments == 4 && saved->winHttpBytesPerSecond == record.winHttpBytesPerSecond : !saved->winHttpValidator.empty()) : saved->bitsJobId && saved->bitsState == BG_JOB_STATE_ACKNOWLEDGED) &&
                     saved->downloadedBytes == static_cast<std::int64_t>(server.Payload().size()), "Persisted final state");
             }
             database.Close();
         }
-        if (winhttp) Require(server.ranges > 0, "WinHTTP resumed byte range");
-        std::cout << (winhttp ? "winhttp" : "bits") << "_gui_start_save_pause_resume_properties_restart=passed bytes=" << server.Payload().size() << '\n';
+        if (winhttp) Require(server.ranges > 0, "WinHTTP range retrieval");
+        if (segmented) Require(server.peakGets >= 2, "Parallel segment retrieval");
+        std::cout << (segmented ? "segmented_winhttp" : winhttp ? "winhttp" : "bits") << "_gui_start_save_pause_resume_properties_restart=passed bytes=" << server.Payload().size() << '\n';
         return 0;
     }
     catch (const std::exception& error) { std::cerr << error.what() << '\n'; return 1; }

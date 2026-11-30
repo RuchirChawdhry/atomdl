@@ -56,6 +56,8 @@ public:
         Optional(record.bitsErrorCount);
         Put(static_cast<std::uint8_t>(record.engine));
         Text(record.winHttpValidator);
+        Put(record.winHttpSegments);
+        Put(record.winHttpBytesPerSecond);
     }
 
     void Query(const CatalogQuery& query)
@@ -123,6 +125,8 @@ public:
         record.bitsErrorCount = Optional<std::int32_t>();
         record.engine = static_cast<transfer::Engine>(Get<std::uint8_t>());
         record.winHttpValidator = Text();
+        record.winHttpSegments = Get<std::uint8_t>();
+        record.winHttpBytesPerSecond = Get<std::int64_t>();
         return record;
     }
 

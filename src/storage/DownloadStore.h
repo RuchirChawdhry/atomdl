@@ -28,7 +28,7 @@ public:
 
 private:
     enum Column : std::size_t { Id, Url, Filename, DestinationPath, Status, TotalBytes,
-        DownloadedBytes, DateAdded, DateStarted, DateCompleted, DateModified, ErrorCode, BitsJobId, BitsState, BitsPriority, BitsErrorContext, BitsErrorCount, Engine, WinHttpValidator, Count };
+        DownloadedBytes, DateAdded, DateStarted, DateCompleted, DateModified, ErrorCode, BitsJobId, BitsState, BitsPriority, BitsErrorContext, BitsErrorCount, Engine, WinHttpValidator, WinHttpSegments, WinHttpBytesPerSecond, Count };
     JET_SESID session;
     JET_TABLEID table = JET_tableidNil;
     std::array<JET_COLUMNID, Count> columns{};

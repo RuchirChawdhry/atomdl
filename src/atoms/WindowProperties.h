@@ -31,7 +31,6 @@ private:
     struct Entry
     {
         HWND window;
-        std::wstring name;
         std::unique_ptr<Atom> key;
     };
     bool available = GlobalAccessError() == ERROR_SUCCESS;

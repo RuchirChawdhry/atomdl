@@ -8,6 +8,8 @@
 #include <mutex>
 #include <system_error>
 #include <sstream>
+#include <chrono>
+#include <thread>
 
 namespace transfer
 {
@@ -144,6 +146,16 @@ Response FetchWinHttp(const Request& request, const Sink& sink, const HeaderSink
     const InternetHandle connection(WinHttpConnect(session, host.c_str(), url.nPort, 0));
     const RequestHandle handle(WinHttpOpenRequest(connection, request.method.c_str(), path.c_str(), nullptr,
         WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, url.nScheme == INTERNET_SCHEME_HTTPS ? WINHTTP_FLAG_SECURE : 0), request.asynchronous);
+    if (request.enabledProtocols)
+    {
+        DWORD protocols = *request.enabledProtocols;
+        Check(WinHttpSetOption(handle, WINHTTP_OPTION_ENABLE_HTTP_PROTOCOL, &protocols, sizeof(protocols)), "Enable HTTP protocol");
+        if (request.requireProtocol && protocols)
+        {
+            BOOL required = TRUE;
+            Check(WinHttpSetOption(handle, WINHTTP_OPTION_HTTP_PROTOCOL_REQUIRED, &required, sizeof(required)), "Require HTTP protocol");
+        }
+    }
     const int timeout = static_cast<int>(request.timeoutMs);
     Check(WinHttpSetTimeouts(handle, timeout, timeout, timeout, timeout), "WinHttpSetTimeouts");
     Event cancellation(true);
@@ -172,6 +184,8 @@ Response FetchWinHttp(const Request& request, const Sink& sink, const HeaderSink
     Check(WinHttpQueryHeaders(handle, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
         WINHTTP_HEADER_NAME_BY_INDEX, &status, &statusSize, WINHTTP_NO_HEADER_INDEX), "HTTP status");
     response.status = status;
+    DWORD protocol = 0, protocolSize = sizeof(protocol);
+    if (WinHttpQueryOption(handle, WINHTTP_OPTION_HTTP_PROTOCOL_USED, &protocol, &protocolSize)) response.protocolFlags = protocol;
     if (request.range && status != 206 && !(request.allowFullResponse && status == 200)) throw std::runtime_error("Server did not honor HTTP byte range");
     DWORD headerSize = 0;
     WinHttpQueryHeaders(handle, WINHTTP_QUERY_RAW_HEADERS_CRLF, WINHTTP_HEADER_NAME_BY_INDEX,
@@ -190,6 +204,7 @@ Response FetchWinHttp(const Request& request, const Sink& sink, const HeaderSink
         if (!value || !value->starts_with(expected)) throw std::runtime_error("Unexpected Content-Range");
     }
     if (observer) observer(response);
+    const auto started = std::chrono::steady_clock::now();
     for (;;)
     {
         DWORD count = 0;
@@ -202,6 +217,16 @@ Response FetchWinHttp(const Request& request, const Sink& sink, const HeaderSink
         }
         if (!count) break;
         response.bytes += count;
+        if (request.bytesPerSecond)
+        {
+            const auto due = started + std::chrono::duration_cast<std::chrono::steady_clock::duration>(
+                std::chrono::duration<double>(static_cast<double>(response.bytes) / request.bytesPerSecond));
+            while (std::chrono::steady_clock::now() < due)
+            {
+                if (request.stop.stop_requested()) throw std::system_error(ERROR_CANCELLED, std::system_category(), "WinHTTP cancelled");
+                std::this_thread::sleep_until((std::min)(due, std::chrono::steady_clock::now() + std::chrono::milliseconds(25)));
+            }
+        }
         if (sink) sink(std::span<const char>(buffer.data(), count));
         else response.body.insert(response.body.end(), buffer.data(), buffer.data() + count);
     }

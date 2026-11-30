@@ -51,7 +51,8 @@ HANDLE BitsServiceProcess()
     return running ? OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, FALSE, status.dwProcessId) : nullptr;
 }
 void Run(Engine engine, const std::string& experiment, const transfer::Request& request,
-    const std::vector<char>& expected, unsigned count = 1, unsigned concurrency = 1, bool distinct = false)
+    const std::vector<char>& expected, unsigned count = 1, unsigned concurrency = 1, bool distinct = false,
+    std::optional<Clock::time_point> origin = std::nullopt)
 {
     const auto start = Clock::now();
     const std::uint64_t cpu = Cpu();
@@ -96,6 +97,8 @@ void Run(Engine engine, const std::string& experiment, const transfer::Request& 
         << ",\"bytes\":" << total.load() << ",\"client_and_fixture_cpu_ms\":" << (Cpu() - cpu) / 10000.0
         << ",\"process_peak_working_set\":" << memory.PeakWorkingSetSize
         << ",\"throughput_mib_s\":" << total.load() / 1048576.0 / (elapsed / 1000.0)
+        << ",\"start_ms\":" << (origin ? std::chrono::duration<double, std::milli>(start - *origin).count() : 0)
+        << ",\"end_ms\":" << (origin ? std::chrono::duration<double, std::milli>(start - *origin).count() + elapsed : elapsed)
         << ",\"bits_service_cpu_ms\":" << serviceCpuMs
         << ",\"bits_service_private_bytes\":" << (serviceMeasured ? std::to_string(serviceMemory.PrivateUsage) : "null") << "}\n";
 }
@@ -125,11 +128,21 @@ int main(int argc, char** argv)
         }
         else if (id == "E03" || id == "E09")
         {
-            HttpServer server(Bytes(id == "E03" ? "{\"dynamic\":true}" :
-                "<?xml version=\"1.0\"?><rss version=\"2.0\"><channel><title>AtomDL</title><link>http://example.org</link><description>Fixture</description></channel></rss>"));
-            auto request = MakeRequest(server, L"/dynamic");
-            request.dynamic = true;
-            Both(id, request, server.Payload());
+            for (Engine engine : {Engine::Bits, Engine::WinHttp})
+            {
+                HttpServer server(1024);
+                auto request = MakeRequest(server, id == "E03" ? L"/rest" : L"/rss");
+                request.dynamic = true;
+                for (unsigned version = 1; version <= 3; ++version)
+                {
+                    server.changes = version;
+                    const std::string expected = id == "E03" ? "{\"version\":" + std::to_string(version) + "}" :
+                        "<?xml version=\"1.0\"?><rss version=\"2.0\"><channel><title>AtomDL</title><link>http://example.org</link><description>Revision " +
+                        std::to_string(version) + "</description></channel></rss>";
+                    Run(engine, id, request, Bytes(expected));
+                }
+                Require(server.changes == 3, "Three changed responses");
+            }
         }
         else if (id == "E04")
         {
@@ -149,10 +162,10 @@ int main(int argc, char** argv)
             for (Engine engine : {Engine::Bits, Engine::WinHttp})
             {
                 const auto start = Clock::now();
-                Run(engine, id + ".document", MakeRequest(page), page.Payload());
-                auto a = std::async(std::launch::async, [&] { Run(engine, id + ".css", MakeRequest(css), css.Payload()); });
-                auto b = std::async(std::launch::async, [&] { Run(engine, id + ".js", MakeRequest(js), js.Payload()); });
-                auto c = std::async(std::launch::async, [&] { Run(engine, id + ".image", MakeRequest(image), image.Payload()); });
+                Run(engine, id + ".document", MakeRequest(page), page.Payload(), 1, 1, false, start);
+                auto a = std::async(std::launch::async, [&] { Run(engine, id + ".css", MakeRequest(css), css.Payload(), 1, 1, false, start); });
+                auto b = std::async(std::launch::async, [&] { Run(engine, id + ".js", MakeRequest(js), js.Payload(), 1, 1, false, start); });
+                auto c = std::async(std::launch::async, [&] { Run(engine, id + ".image", MakeRequest(image), image.Payload(), 1, 1, false, start); });
                 a.get(); b.get(); c.get();
                 std::cout << "page_engine=" << Name(engine) << " elapsed_ms="
                     << std::chrono::duration<double, std::milli>(Clock::now() - start).count() << '\n';
@@ -241,13 +254,10 @@ int main(int argc, char** argv)
             request.method = L"POST";
             request.body = Bytes("AtomDL echo");
             Run(Engine::WinHttp, id, request, request.body);
-            try { transfer::Fetch(Engine::Bits, request); }
-            catch (const std::invalid_argument& error)
-            {
-                std::cout << "BITS generic POST unsupported by adapter: " << error.what() << '\n';
-                return 0;
-            }
-            throw std::runtime_error("Expected unsupported generic BITS request body");
+            request.url = server.Url(L"/bits-upload");
+            request.bitsUploadReply = true;
+            Run(Engine::Bits, id, request, request.body);
+            Require(server.uploads == 1, "Native BITS upload completed");
         }
         else throw std::invalid_argument("Experiment not implemented");
         return 0;

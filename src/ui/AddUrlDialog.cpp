@@ -47,6 +47,8 @@ BOOL AddUrlDialog::OnInitDialog()
     SendDlgItemMessage(IDC_TRANSFER_ENGINE, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"BITS"));
     SendDlgItemMessage(IDC_TRANSFER_ENGINE, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"WinHTTP"));
     SendDlgItemMessage(IDC_TRANSFER_ENGINE, CB_SETCURSEL, 0, 0);
+    SetDlgItemInt(IDC_TRANSFER_SEGMENTS, 1, FALSE);
+    SetDlgItemInt(IDC_TRANSFER_RATE, 0, FALSE);
     return TRUE;
 }
 
@@ -63,5 +65,18 @@ void AddUrlDialog::OnOK()
     record = *parsed;
     record.engine = SendDlgItemMessage(IDC_TRANSFER_ENGINE, CB_GETCURSEL) == 1 ?
         transfer::Engine::WinHttp : transfer::Engine::Bits;
+    if (record.engine == transfer::Engine::WinHttp)
+    {
+        BOOL validSegments = FALSE, validRate = FALSE;
+        const UINT segments = GetDlgItemInt(IDC_TRANSFER_SEGMENTS, &validSegments, FALSE);
+        const UINT rate = GetDlgItemInt(IDC_TRANSFER_RATE, &validRate, FALSE);
+        if (!validSegments || segments < 1 || segments > 16 || !validRate)
+        {
+            AfxMessageBox(L"Enter 1-16 segments and a nonnegative bandwidth cap.");
+            return;
+        }
+        record.winHttpSegments = static_cast<std::uint8_t>(segments);
+        record.winHttpBytesPerSecond = static_cast<std::int64_t>(rate) * 1024;
+    }
     CDialog::OnOK();
 }
