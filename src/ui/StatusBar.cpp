@@ -1,4 +1,5 @@
 #include "StatusBar.h"
+#include <afxext.h>
 #include "../../resources/resource.h"
 
 BEGIN_MESSAGE_MAP(StatusBar, CMFCStatusBar)
