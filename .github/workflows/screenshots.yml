@@ -8,12 +8,20 @@ on:
     paths-ignore:
       - 'screenshots/**'
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      publish-repository:
+        type: boolean
+        default: false
+      expected-count:
+        type: number
+        default: 0
 
 permissions:
   contents: read
 
 concurrency:
-  group: screenshots-${{ github.ref }}
+  group: screenshots-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -35,6 +43,18 @@ jobs:
         shell: pwsh
         run: |
           ./tools/screenshots/captureAll.ps1 -Executable build/windows-x64/Release/AtomDL.exe -Capture build/windows-x64/tools/screenshots/Release/captureScreenshots.exe -OutputDirectory screenshots
+      - name: Require complete capture for release
+        if: ${{ inputs.expected-count > 0 }}
+        shell: pwsh
+        env:
+          EXPECTED_COUNT: ${{ inputs.expected-count }}
+        run: |
+          $images = @(Get-ChildItem screenshots -Filter '*.png' -File)
+          if ($images.Count -ne [int]$env:EXPECTED_COUNT) { throw "Expected $env:EXPECTED_COUNT screenshots; captured $($images.Count)" }
+          foreach ($scenario in 1..([int]$env:EXPECTED_COUNT)) {
+            $prefix = '{0:00}-' -f $scenario
+            if (@($images | Where-Object Name -like "$prefix*").Count -ne 1) { throw "Missing or duplicate screenshot $scenario" }
+          }
       - name: Upload screenshots
         if: always()
         uses: actions/upload-artifact@v7.0.2
@@ -46,6 +66,7 @@ jobs:
   publish:
     needs: capture
     if: >-
+      (github.workflow == 'Screenshots' || inputs.publish-repository) &&
       github.ref == 'refs/heads/main' && github.event_name != 'pull_request' &&
       needs.capture.outputs.count != '' && needs.capture.outputs.count != '0'
     runs-on: ubuntu-latest
