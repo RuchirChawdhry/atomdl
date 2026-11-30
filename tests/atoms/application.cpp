@@ -59,7 +59,7 @@ int wmain(int argc, wchar_t** argv)
         for (const auto& item : all) if (item.process == pid) ++count;
         Require(count == 9, "Nine semantic windows");
         Require(atoms::Read(frame.window, L"AtomDL.ProcessId") == pid, "Published PID");
-        Require(atoms::Read(frame.window, L"AtomDL.SchemaVersion") == 2, "Schema");
+        Require(atoms::Read(frame.window, L"AtomDL.SchemaVersion") == 3, "Schema");
         Require(atoms::Endpoints(frame).size() == 5, "Five actual endpoints");
         WaitValue(frame.window, L"AtomDL.VisibleRows", 1);
         if (mode == L"performance")

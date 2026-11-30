@@ -54,6 +54,8 @@ public:
         Optional(record.bitsPriority);
         Optional(record.bitsErrorContext);
         Optional(record.bitsErrorCount);
+        Put(static_cast<std::uint8_t>(record.engine));
+        Text(record.winHttpValidator);
     }
 
     void Query(const CatalogQuery& query)
@@ -119,6 +121,8 @@ public:
         record.bitsPriority = Optional<std::uint8_t>();
         record.bitsErrorContext = Optional<std::int32_t>();
         record.bitsErrorCount = Optional<std::int32_t>();
+        record.engine = static_cast<transfer::Engine>(Get<std::uint8_t>());
+        record.winHttpValidator = Text();
         return record;
     }
 

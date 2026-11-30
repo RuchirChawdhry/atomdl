@@ -41,6 +41,15 @@ std::optional<storage::DownloadRecord> CatalogRecordFromUrl(const CString& input
 
 AddUrlDialog::AddUrlDialog(CWnd* parent) : CDialog(IDD_ADD_URL, parent) {}
 
+BOOL AddUrlDialog::OnInitDialog()
+{
+    CDialog::OnInitDialog();
+    SendDlgItemMessage(IDC_TRANSFER_ENGINE, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"BITS"));
+    SendDlgItemMessage(IDC_TRANSFER_ENGINE, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"WinHTTP"));
+    SendDlgItemMessage(IDC_TRANSFER_ENGINE, CB_SETCURSEL, 0, 0);
+    return TRUE;
+}
+
 void AddUrlDialog::OnOK()
 {
     CString url;
@@ -52,5 +61,7 @@ void AddUrlDialog::OnOK()
         return;
     }
     record = *parsed;
+    record.engine = SendDlgItemMessage(IDC_TRANSFER_ENGINE, CB_GETCURSEL) == 1 ?
+        transfer::Engine::WinHttp : transfer::Engine::Bits;
     CDialog::OnOK();
 }

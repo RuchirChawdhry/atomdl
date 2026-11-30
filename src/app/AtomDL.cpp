@@ -10,6 +10,7 @@
 #include <memory>
 #include "StorageWorker.h"
 #include "BitsWorker.h"
+#include "WinHttpWorker.h"
 
 namespace
 {
@@ -125,10 +126,11 @@ public:
                 }
                 catalog.Open(ipc::CatalogSlot().c_str());
                 worker = std::make_unique<storage::StorageWorker>(
-                    DatabasePaths::Create(root), ipc::CatalogSlot(), !catalogTest);
+                    DatabasePaths::Create(root), ipc::CatalogSlot(), !catalogTest, !catalogTest);
                 if (!catalogTest)
                 {
                     bitsWorker = std::make_unique<bits::Worker>(ipc::BitsEventsSlot(), bits::CatalogScope(root));
+                    winHttpWorker = std::make_unique<transfer::WinHttpWorker>();
                     ipc::StorageCommand reconcile;
                     reconcile.operation = ipc::StorageOp::ReconcileBits;
                     ipc::Send(worker->Slot().c_str(), ipc::Encode(reconcile));
@@ -298,6 +300,7 @@ public:
 
     int ExitInstance() override
     {
+        winHttpWorker.reset();
         bitsWorker.reset();
         worker.reset();
         if (!testRoot.empty())
@@ -319,6 +322,7 @@ private:
     ipc::DatagramMailbox catalog;
     std::unique_ptr<storage::StorageWorker> worker;
     std::unique_ptr<bits::Worker> bitsWorker;
+    std::unique_ptr<transfer::WinHttpWorker> winHttpWorker;
 };
 
 AtomDLApp app;

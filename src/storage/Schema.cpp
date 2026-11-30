@@ -29,14 +29,14 @@ void EnsureIndex(JET_SESID session, JET_TABLEID table, const char* name,
     CheckJet(JetSetCurrentIndexA(session, table, nullptr), "Reset index");
 }
 
-void EnsureColumn(JET_SESID session, JET_TABLEID table, const char* name, JET_COLTYP type)
+void EnsureColumn(JET_SESID session, JET_TABLEID table, const char* name, JET_COLTYP type, unsigned short codePage = 0)
 {
     JET_COLUMNDEF definition{};
     definition.cbStruct = sizeof(definition);
     const JET_ERR result = JetGetTableColumnInfoA(session, table, name, &definition,
         sizeof(definition), JET_ColInfo);
     if (result == JET_errColumnNotFound)
-        AddColumn(session, table, name, type);
+        AddColumn(session, table, name, type, 0, codePage);
     else
         CheckJet(result, name);
 }
@@ -68,6 +68,8 @@ void EnsureDownloads(JET_SESID session, JET_DBID database)
     EnsureColumn(session, table, "BitsPriority", JET_coltypUnsignedByte);
     EnsureColumn(session, table, "BitsErrorContext", JET_coltypLong);
     EnsureColumn(session, table, "BitsErrorCount", JET_coltypLong);
+    EnsureColumn(session, table, "Engine", JET_coltypUnsignedByte);
+    EnsureColumn(session, table, "WinHttpValidator", JET_coltypLongText, 1200);
     constexpr char bitsId[] = "+BitsJobId\0";
     constexpr char primary[] = "+Id\0";
     constexpr char status[] = "+Status\0+Id\0";
@@ -97,7 +99,7 @@ void EnsureMetadata(JET_SESID session, JET_DBID database)
         CheckJet(JetCreateIndexA(session, table, "Primary", JET_bitIndexPrimary | JET_bitIndexUnique,
                                  indexKey, sizeof(indexKey), 0), "Metadata Primary");
         constexpr wchar_t versionKey[] = L"SchemaVersion";
-        constexpr wchar_t version[] = L"2";
+        constexpr wchar_t version[] = L"3";
         CheckJet(JetPrepareUpdate(session, table, JET_prepInsert), "Prepare schema version");
         CheckJet(JetSetColumn(session, table, key, versionKey,
                               sizeof(versionKey) - sizeof(wchar_t), 0, nullptr), "Set metadata key");
@@ -119,13 +121,13 @@ void EnsureMetadata(JET_SESID session, JET_DBID database)
         wchar_t current[8]{};
         unsigned long bytes = 0;
         CheckJet(JetRetrieveColumn(session, table, value.columnid, current, sizeof(current), &bytes, 0, nullptr), "Read schema version");
-        if (bytes != sizeof(wchar_t) || (current[0] != L'1' && current[0] != L'2'))
+        if (bytes != sizeof(wchar_t) || (current[0] != L'1' && current[0] != L'2' && current[0] != L'3'))
             throw std::runtime_error("Unsupported schema version");
-        if (current[0] == L'1')
+        if (current[0] != L'3')
         {
-            constexpr wchar_t next[] = L"2";
+            constexpr wchar_t next[] = L"3";
             CheckJet(JetPrepareUpdate(session, table, JET_prepReplace), "Prepare schema migration");
-            CheckJet(JetSetColumn(session, table, value.columnid, next, sizeof(wchar_t), 0, nullptr), "Set schema version 2");
+            CheckJet(JetSetColumn(session, table, value.columnid, next, sizeof(wchar_t), 0, nullptr), "Set schema version 3");
             CheckJet(JetUpdate(session, table, nullptr, 0, nullptr), "Migrate schema version");
         }
     }

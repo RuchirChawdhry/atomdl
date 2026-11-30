@@ -75,6 +75,7 @@ DownloadRecord DisplayRecord(const storage::DownloadRecord& record, double rate)
     }
     display.cells[7] = Date(record.dateAdded);
     display.cells[8] = record.url.c_str();
+    display.cells[9] = record.engine == transfer::Engine::WinHttp ? L"WinHTTP" : L"BITS";
     display.numeric[0] = static_cast<std::uint64_t>(record.totalBytes.value_or(0));
     display.numeric[1] = static_cast<std::uint64_t>(record.downloadedBytes);
     return display;
