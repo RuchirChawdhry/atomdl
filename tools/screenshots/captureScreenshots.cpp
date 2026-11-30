@@ -176,7 +176,7 @@ void WaitForProgress(HWND control, std::uint32_t value)
 
 // WinApp owns screen capture and PNG encoding. Keep this utility limited to
 // launching the application, preparing scenarios and verifying native state.
-void SaveWindow(HWND window, const std::filesystem::path& path)
+void SaveWindow(HWND window, const std::filesystem::path& path, bool includePopups)
 {
     const std::wstring output = std::filesystem::absolute(path).wstring();
     const std::wstring hwnd = std::to_wstring(reinterpret_cast<ULONG_PTR>(window));
@@ -184,7 +184,9 @@ void SaveWindow(HWND window, const std::filesystem::path& path)
     const DWORD length = GetEnvironmentVariableW(L"ATOMDL_WINAPP", executable, _countof(executable));
     Require(length > 0 && length < _countof(executable), "Set ATOMDL_WINAPP to the installed winapp.exe");
     std::wstring command = L"\"" + std::wstring(executable) +
-        L"\" ui screenshot -w " + hwnd + L" --capture-screen --output \"" + output + L"\" --json";
+        L"\" ui screenshot -w " + hwnd + (includePopups ? L" --capture-screen" : L"") +
+        L" --output \"" + output + L"\" --json";
+    std::wcout << command << std::endl;
     STARTUPINFOW startup{sizeof(startup)};
     PROCESS_INFORMATION process{};
     Require(CreateProcessW(executable, command.data(), nullptr, nullptr, FALSE,
@@ -232,10 +234,10 @@ void SelectCategory(HWND tree, int category)
 }
 
 void CaptureState(HWND window, const std::filesystem::path& dir,
-                  const wchar_t* file)
+                  const wchar_t* file, bool includePopups = false)
 {
     Sleep(300);
-    SaveWindow(window, dir / file);
+    SaveWindow(window, dir / file, includePopups);
 }
 
 BOOL CALLBACK FindMfcPopup(HWND window, LPARAM parameter)
@@ -283,7 +285,7 @@ void CaptureMenu(HWND window, const std::filesystem::path& dir,
     keys[3].ki.dwFlags = KEYEVENTF_KEYUP;
     Require(SendInput(_countof(keys), keys, sizeof(INPUT)) == _countof(keys), "Activate MFC menu");
     WaitForMenu(window, true);
-    CaptureState(window, dir, file);
+    CaptureState(window, dir, file, true);
 }
 
 class RemoteRow final
@@ -486,7 +488,7 @@ void CaptureScenario(HWND window, HANDLE sender, int scenario,
         PostMessageW(window, WM_CONTEXTMENU, reinterpret_cast<WPARAM>(table),
                      MAKELPARAM(row.x, row.y));
         WaitForMenu(window, true);
-        CaptureState(window, dir, file);
+        CaptureState(window, dir, file, true);
         return;
     }
     case 11:
