@@ -1,12 +1,22 @@
 #pragma once
 #include <afxwin.h>
 #include <afxcmn.h>
+#include <afxtoolbarimages.h>
+#include <shellapi.h>
 #include <span>
 
 namespace ui
 {
-// Rasterize a glyph supplied by the installed Windows system icon font.
-// No bundled artwork or font files; the controls draw the resulting image lists.
-bool CreateGlyphImages(CImageList& images, std::span<const wchar_t> glyphs,
-    int size, COLORREF color);
+// A named Shell stock icon, or a system module resource with a stock fallback.
+// Resource IDs are positive; extraction uses their negative resource index.
+struct NativeIcon
+{
+    SHSTOCKICONID stock;
+    const wchar_t* module = nullptr;
+    int resource = 0;
+};
+
+HICON LoadNativeIcon(const NativeIcon& source, int size);
+bool CreateNativeImages(CImageList& images, std::span<const NativeIcon> sources, int size);
+bool CreateToolbarImages(CMFCToolBarImages& images, std::span<const NativeIcon> sources, int size);
 }

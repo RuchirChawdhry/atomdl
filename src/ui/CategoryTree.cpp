@@ -9,10 +9,10 @@ bool CategoryTree::CreateTree(CWnd* parent)
         return false;
     const wchar_t* labels[] = {L"All downloads", L"Queued", L"Downloading",
         L"Paused", L"Completed", L"Failed", L"Cancelled"};
-    // Download, queue, active transfer, paused, complete, warning, cancelled.
-    const wchar_t glyphs[] = {L'\uE896', L'\uE916', L'\uE768',
-        L'\uE769', L'\uE930', L'\uE7BA', L'\uE711'};
-    if (!ui::CreateGlyphImages(icons, glyphs, 16, GetSysColor(COLOR_WINDOWTEXT)))
+    const ui::NativeIcon sources[] = {{SIID_FOLDEROPEN}, {SIID_SLOWFILE},
+        {SIID_NETWORKCONNECT, L"shell32.dll", 25}, {SIID_SLOWFILE, L"shell32.dll", 26},
+        {SIID_INFO}, {SIID_WARNING}, {SIID_ERROR}};
+    if (!ui::CreateNativeImages(icons, sources, 16))
         return false;
     SetImageList(&icons, TVSIL_NORMAL);
     HTREEITEM root = InsertItem(labels[0], 0, 0);

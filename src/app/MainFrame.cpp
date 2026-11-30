@@ -440,12 +440,52 @@ bool MainFrame::TestInterface()
         }
         return true;
     };
+    // Check the real image wells: the MFC icon ingestion must preserve 32-bit alpha.
+    const auto validWell = [](CMFCToolBar& bar, int count, int size)
+    {
+        auto* images = bar.GetLockedImages();
+        if (images->GetCount() != count || images->GetImageSize() != CSize(size, size) ||
+            images->GetBitsPerPixel() != 32)
+            return false;
+        BITMAP bitmap{};
+        if (!GetObjectW(images->GetImageWell(), sizeof(bitmap), &bitmap) ||
+            bitmap.bmWidth != count * size || bitmap.bmHeight != size ||
+            bitmap.bmBitsPixel != 32)
+            return false;
+        BITMAPINFO info{};
+        info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+        info.bmiHeader.biWidth = bitmap.bmWidth;
+        info.bmiHeader.biHeight = -size;
+        info.bmiHeader.biPlanes = 1;
+        info.bmiHeader.biBitCount = 32;
+        info.bmiHeader.biCompression = BI_RGB;
+        std::vector<DWORD> pixels(static_cast<std::size_t>(bitmap.bmWidth) * size);
+        HDC dc = CreateCompatibleDC(nullptr);
+        const int rows = GetDIBits(dc, images->GetImageWell(), 0, size, pixels.data(), &info, DIB_RGB_COLORS);
+        DeleteDC(dc);
+        if (rows != size) return false;
+        for (int index = 0; index < count; ++index)
+        {
+            bool visible = false, transparent = false;
+            for (int y = 0; y < size; ++y)
+                for (int x = 0; x < size; ++x)
+                {
+                    const DWORD alpha = pixels[y * bitmap.bmWidth + index * size + x] >> 24;
+                    visible |= alpha != 0;
+                    transparent |= alpha == 0;
+                }
+            if (!visible || !transparent) return false;
+        }
+        return true;
+    };
+    if (!validWell(downloadToolbar, 7, 32) || !validWell(viewToolbar, 4, 16))
+        return false;
     if (!validToolbar(downloadToolbar, TRUE, 7) ||
         !validToolbar(viewToolbar, FALSE, 4))
         return false;
     if (!CMFCVisualManager::GetInstance()->IsKindOf(RUNTIME_CLASS(CMFCVisualManagerVS2008)) ||
         !downloadToolbar.IsLocked() || !viewToolbar.IsLocked() ||
-        downloadToolbar.GetLockedImageSize() != CSize(24, 24) ||
+        downloadToolbar.GetLockedImageSize() != CSize(32, 32) ||
         viewToolbar.GetLockedImageSize() != CSize(16, 16) ||
         !validImages(categories.GetImageList(TVSIL_NORMAL), 7, 16))
         return false;
