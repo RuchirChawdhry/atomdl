@@ -54,6 +54,7 @@ protected:
     afx_msg void OnUpdateBackend(CCmdUI* command);
     afx_msg void OnQuit();
     afx_msg void OnAbout();
+    afx_msg void OnTransferInspector();
     afx_msg void OnDestroy();
     afx_msg void OnSize(UINT type, int width, int height);
     DECLARE_MESSAGE_MAP()

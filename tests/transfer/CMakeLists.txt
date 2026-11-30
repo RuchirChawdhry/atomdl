@@ -28,3 +28,5 @@ foreach(experiment IN ITEMS E15 E16 E17 E18 E19 E20 E21 E22 E23 E24 E25 E26 thro
     set_tests_properties(transfer.${experiment} PROPERTIES TIMEOUT 240)
 endforeach()
 set_tests_properties(transfer.E20 PROPERTIES TIMEOUT 900 LABELS stress)
+
+set_target_properties(transferExperiments transferAdvanced transferVideo transferProcesses bitsIntegration PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/$<CONFIG>")

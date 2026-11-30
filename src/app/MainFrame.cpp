@@ -37,6 +37,7 @@ BEGIN_MESSAGE_MAP(MainFrame, CFrameWnd)
     ON_NOTIFY(LVN_COLUMNCLICK, IDC_DOWNLOADS, &MainFrame::OnColumnClick)
     ON_COMMAND(ID_FILE_QUIT, &MainFrame::OnQuit)
     ON_COMMAND(ID_HELP_ABOUT, &MainFrame::OnAbout)
+    ON_COMMAND(ID_TRANSFER_INSPECTOR, &MainFrame::OnTransferInspector)
 END_MESSAGE_MAP()
 
 bool MainFrame::CreateControls(bool demonstration)
@@ -142,6 +143,15 @@ void MainFrame::LayoutContent()
 void MainFrame::OnQuit()
 {
     SendMessage(WM_CLOSE);
+}
+
+void MainFrame::OnTransferInspector()
+{
+    wchar_t path[MAX_PATH]{};
+    GetModuleFileNameW(nullptr, path, MAX_PATH);
+    const auto inspector = std::filesystem::path(path).parent_path() / L"TransferInspector.exe";
+    if (reinterpret_cast<INT_PTR>(ShellExecuteW(GetSafeHwnd(), L"open", inspector.c_str(), nullptr, nullptr, SW_SHOWNORMAL)) <= 32)
+        AfxMessageBox(L"TransferInspector.exe is not available.");
 }
 
 void MainFrame::OnAbout()
@@ -818,6 +828,15 @@ void MainFrame::PublishNativeState()
     nativeProperties.Set(window, L"AtomDL.ActiveTransfers", storageSlot.empty() ?
         static_cast<ULONG_PTR>(downloads.ActiveCount()) : incomingActive);
     nativeProperties.Set(window, L"AtomDL.VisibleRows", downloads.GetItemCount());
+    ULONG_PTR bitsActive = 0, winHttpActive = 0;
+    for (const auto& [id, record] : catalogRecords)
+        if (record.status == DownloadStatus::Downloading)
+        {
+            if (record.engine == transfer::Engine::Bits) ++bitsActive;
+            else ++winHttpActive;
+        }
+    nativeProperties.Set(window, L"AtomDL.BitsActive", bitsActive);
+    nativeProperties.Set(window, L"AtomDL.WinHttpActive", winHttpActive);
 }
 
 void MainFrame::PublishEndpoints()

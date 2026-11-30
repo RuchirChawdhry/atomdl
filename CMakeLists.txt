@@ -19,6 +19,7 @@ target_compile_definitions(AtomDL PRIVATE UNICODE _UNICODE)
 target_compile_options(AtomDL PRIVATE /W4 /permissive- /utf-8)
 
 add_subdirectory(tools/atomInspector)
+add_subdirectory(tools/transferInspector)
 
 option(BUILD_SCREENSHOTS "Build the native screenshot utility" ON)
 if(BUILD_SCREENSHOTS)

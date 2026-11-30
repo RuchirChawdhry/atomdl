@@ -1,0 +1,6 @@
+set(CMAKE_MFC_FLAG 0)
+add_executable(TransferInspector WIN32 TransferInspector.cpp)
+target_link_libraries(TransferInspector PRIVATE AtomDLTransfer AtomDLAtoms comctl32 comdlg32 gdi32)
+target_compile_definitions(TransferInspector PRIVATE UNICODE _UNICODE)
+target_compile_options(TransferInspector PRIVATE /W4 /permissive- /utf-8)
+set_target_properties(TransferInspector PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/$<CONFIG>")

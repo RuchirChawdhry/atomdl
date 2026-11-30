@@ -66,6 +66,7 @@ BEGIN
     POPUP "&Tools"
     BEGIN
         MENUITEM "&Settings...", ID_TOOLS_SETTINGS, GRAYED
+        MENUITEM "Transfer Engine Inspector...", ID_TRANSFER_INSPECTOR
     END
     POPUP "&Help"
     BEGIN
