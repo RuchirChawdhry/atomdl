@@ -32,3 +32,5 @@ Explore the practical limits of native Windows facilities through a functional d
 - Measure before optimizing. Do not add safeguards for hypothetical transport failures.
 - Record experimental methods, environment, results, and observed limitations. Do not generalize beyond the evidence.
 - Do not publish a release until its acceptance criteria pass.
+
+- Experiments are one-off investigations. Preserve source, methods and observed results, but never register experimental benchmarks in default CTest or trigger them automatically on pushes or pull requests. Run IPC/optimization experiments only with `BUILD_IPC_EXPERIMENTS=ON`; maintain functional regression tests separately.
