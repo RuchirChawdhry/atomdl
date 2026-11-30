@@ -187,7 +187,7 @@ namespace
 struct MailCommand { std::uint32_t sequence; };
 struct MailResult { std::uint64_t bytes; std::uint32_t sequence; std::uint32_t ok; };
 static_assert(sizeof(MailCommand)==4 && sizeof(MailResult)==16);
-template<class T> void SendMessage(const std::wstring& slot,const T& value)
+template<class T> void SendDatagram(const std::wstring& slot,const T& value)
 {
     static_assert(std::is_trivially_copyable_v<T>);
     ipc::Send(slot.c_str(),std::as_bytes(std::span{&value,1}));
@@ -242,7 +242,7 @@ void MeasureMessaging(const char* workload,const Profile& profile,HttpServer& se
                         MailResult result{0,command.sequence,0};
                         try{result=FetchMessage(profile,request,server,command.sequence);}
                         catch(const std::exception& error){std::cerr<<"Fetch worker: "<<error.what()<<'\n';}
-                        SendMessage(results,result);
+                        SendDatagram(results,result);
                     }
                 });
             }
@@ -256,7 +256,7 @@ void MeasureMessaging(const char* workload,const Profile& profile,HttpServer& se
                     MailResult result{};
                     if(routed)
                     {
-                        SendMessage(commands,MailCommand{index});
+                        SendDatagram(commands,MailCommand{index});
                         result=ReceiveMessage<MailResult>(resultBox);
                     }
                     else result=FetchMessage(profile,request,server,index);
@@ -267,10 +267,10 @@ void MeasureMessaging(const char* workload,const Profile& profile,HttpServer& se
             }
             catch(...)
             {
-                if(routed){SendMessage(commands,MailCommand{UINT32_MAX});receiver.get();}
+                if(routed){SendDatagram(commands,MailCommand{UINT32_MAX});receiver.get();}
                 throw;
             }
-            if(routed){SendMessage(commands,MailCommand{UINT32_MAX});receiver.get();}
+            if(routed){SendDatagram(commands,MailCommand{UINT32_MAX});receiver.get();}
         }));
     for(auto& client:clients)client.get();
     const double elapsed=Ms(began);
