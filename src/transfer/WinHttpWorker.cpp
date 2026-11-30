@@ -226,7 +226,7 @@ void WinHttpWorker::Run(std::promise<void> ready)
             const DWORD wait = WaitForMultipleObjects(2, events, FALSE, INFINITE);
             if (wait == WAIT_OBJECT_0) break;
             if (wait != WAIT_OBJECT_0 + 1) throw std::runtime_error("WinHTTP mailbox wait");
-            const ipc::TransferCommand command = ipc::DecodeTransferCommand(mailbox.Take());
+            const ipc::TransferCommand command = ipc::DecodeTransferCommand(mailbox.TakeView());
             const auto found = tasks.find(command.record.id);
             if (command.operation == ipc::TransferOp::Start)
             {

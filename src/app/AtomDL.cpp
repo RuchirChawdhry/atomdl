@@ -251,7 +251,7 @@ public:
             {
                 try
                 {
-                    const ipc::CatalogEvent event = ipc::DecodeEvent(catalog.Take());
+                    const ipc::CatalogEvent event = ipc::DecodeEvent(catalog.TakeView());
                     MainFrame* frame = static_cast<MainFrame*>(m_pMainWnd);
                     frame->ApplyCatalogEvent(event);
                     catalog.Arm();

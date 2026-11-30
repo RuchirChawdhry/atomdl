@@ -2,6 +2,7 @@
 #include "BitsJob.h"
 #include "BitsCallback.h"
 #include <map>
+#include <memory>
 #include <bitsmsg.h>
 #include <cwctype>
 
@@ -66,11 +67,12 @@ void Worker::Run(std::promise<void> ready)
         mailbox.Open(slot.c_str());
         std::map<std::int32_t, Job> jobs;
         Microsoft::WRL::ComPtr<Callback> callback;
-        callback.Attach(new Callback([name = slot](const GUID& id, Notification) {
+        const auto notifications = std::make_shared<ipc::DatagramSender>(slot.c_str());
+        callback.Attach(new Callback([notifications](const GUID& id, Notification) {
             ipc::BitsCommand command;
             command.operation = ipc::BitsOp::Notify;
             command.job = id;
-            ipc::Send(name.c_str(), ipc::Encode(command));
+            notifications->Write(ipc::Encode(command));
         }));
         const auto publish = [this](std::int32_t id, Job& job, ipc::BitsEventType type)
         {
@@ -96,7 +98,7 @@ void Worker::Run(std::promise<void> ready)
             const DWORD wait = WaitForMultipleObjects(2, handles, FALSE, INFINITE);
             if (wait == WAIT_OBJECT_0) break;
             if (wait != WAIT_OBJECT_0 + 1) throw std::runtime_error("BITS mailbox wait");
-            const ipc::BitsCommand command = ipc::DecodeBitsCommand(mailbox.Take());
+            const ipc::BitsCommand command = ipc::DecodeBitsCommand(mailbox.TakeView());
             if (command.operation == ipc::BitsOp::Shutdown) break;
             try
             {

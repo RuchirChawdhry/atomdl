@@ -210,20 +210,21 @@ void Publish(DownloadStore& store, const std::wstring& output, const ipc::Catalo
         }
         records = std::move(ordered);
     }
+    ipc::DatagramSender sender(output.c_str());
     ipc::CatalogEvent event;
     event.query = query;
     event.total = static_cast<std::uint32_t>(all.size());
     event.active = static_cast<std::uint32_t>(std::count_if(all.begin(), all.end(),
         [](const DownloadRecord& record) { return record.status == DownloadStatus::Downloading; }));
-    ipc::Send(output.c_str(), ipc::Encode(event));
+    sender.Write(ipc::Encode(event));
     event.type = ipc::CatalogEventType::Record;
     for (const DownloadRecord& record : records)
     {
         event.record = record;
-        ipc::Send(output.c_str(), ipc::Encode(event));
+        sender.Write(ipc::Encode(event));
     }
     event.type = ipc::CatalogEventType::End;
-    ipc::Send(output.c_str(), ipc::Encode(event));
+    sender.Write(ipc::Encode(event));
 }
 }
 StorageWorker::StorageWorker(DatabasePaths paths, std::wstring output, bool useBits, bool useWinHttp) : output(std::move(output)), useBits(useBits), useWinHttp(useWinHttp)
@@ -301,7 +302,7 @@ void StorageWorker::Run(const DatabasePaths& paths, std::promise<void> ready)
                 {
                     try
                     {
-                        const ipc::CatalogEvent event = ipc::DecodeEvent(winHttpEvents.Take());
+                        const ipc::CatalogEvent event = ipc::DecodeEvent(winHttpEvents.TakeView());
                         const auto existing = store.Get(event.record.id);
                         if (existing && existing->engine == transfer::Engine::WinHttp)
                         {
@@ -332,7 +333,7 @@ void StorageWorker::Run(const DatabasePaths& paths, std::promise<void> ready)
                 {
                     try
                     {
-                        const ipc::BitsEvent event = ipc::DecodeBitsEvent(bitsEvents.Take());
+                        const ipc::BitsEvent event = ipc::DecodeBitsEvent(bitsEvents.TakeView());
                         if (event.type == ipc::BitsEventType::Properties)
                         {
                             if (!output.empty())
@@ -374,7 +375,7 @@ void StorageWorker::Run(const DatabasePaths& paths, std::promise<void> ready)
                 }
                 if (wait != WAIT_OBJECT_0 + 1)
                     throw std::runtime_error("Storage mailbox wait");
-                const ipc::StorageCommand command = ipc::DecodeCommand(mailbox.Take());
+                const ipc::StorageCommand command = ipc::DecodeCommand(mailbox.TakeView());
                 if (command.operation == ipc::StorageOp::Shutdown)
                     break;
                 try
