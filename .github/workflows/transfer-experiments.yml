@@ -24,7 +24,10 @@ jobs:
       matrix:
         include:
           - profile: capabilities
-            filter: '^transfer\.(E03|E07_video|E09|E10|E15|E16|E17|E18|E19|E21|E22|E23|E24|E25|E26|throttle): windows-2022
+            filter: '^transfer\.(E03|E07_video|E09|E10|E15|E16|E17|E18|E19|E21|E22|E23|E24|E25|E26|throttle)$'
+          - profile: stress
+            filter: '^transfer\.E20$'
+    runs-on: windows-2022
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7.0.1
@@ -50,38 +53,3 @@ jobs:
           path: |
             transfer-results.log
             protocol-results.log
-
-          - profile: stress
-            filter: '^transfer\.E20: windows-2022
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v7.0.1
-      - run: cmake --preset windows-x64 -DBUILD_SCREENSHOTS=OFF
-      - run: cmake --build --preset release --parallel --target transferExperiments transferVideo transferAdvanced
-      - name: Run focused native experiments
-        shell: pwsh
-        run: |
-          ctest --preset release -V -R '^transfer\.(E03|E07_video|E09|E10|E1[5-9]|E2[0-6]|throttle)$' | Tee-Object -FilePath transfer-results.log
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - uses: actions/upload-artifact@v7.0.2
-        if: always()
-        with:
-          name: transfer-results
-          path: transfer-results.log
-
-    runs-on: windows-2022
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v7.0.1
-      - run: cmake --preset windows-x64 -DBUILD_SCREENSHOTS=OFF
-      - run: cmake --build --preset release --parallel --target transferExperiments transferVideo transferAdvanced
-      - name: Run focused native experiments
-        shell: pwsh
-        run: |
-          ctest --preset release -V -R '^transfer\.(E03|E07_video|E09|E10|E1[5-9]|E2[0-6]|throttle)$' | Tee-Object -FilePath transfer-results.log
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - uses: actions/upload-artifact@v7.0.2
-        if: always()
-        with:
-          name: transfer-results
-          path: transfer-results.log
