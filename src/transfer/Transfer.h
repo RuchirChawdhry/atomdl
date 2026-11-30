@@ -4,6 +4,8 @@
 #include <functional>
 #include <optional>
 #include <span>
+#include <stop_token>
+#include <string_view>
 #include <string>
 #include <vector>
 #include <filesystem>
@@ -18,6 +20,9 @@ struct Request
     std::wstring headers;
     std::vector<char> body;
     std::optional<Range> range;
+    bool asynchronous = true;
+    bool reuseSession = true;
+    std::stop_token stop;
     bool dynamic = false;
     bool noProxy = false;
     unsigned timeoutMs = 30000;
@@ -29,7 +34,10 @@ struct Response
     std::vector<char> body;
     std::uint64_t bytes = 0;
     bool incremental = false;
+    std::optional<std::uint64_t> contentLength;
 };
+using HeaderSink = std::function<void(const Response&)>;
+std::optional<std::wstring> Header(const Response& response, std::wstring_view name);
 using Sink = std::function<void(std::span<const char>)>;
 struct Capabilities
 {
@@ -39,7 +47,7 @@ struct Capabilities
     bool ranges;
 };
 Capabilities Describe(Engine engine);
-Response Fetch(Engine engine, const Request& request, const Sink& sink = {});
-Response FetchBits(const Request& request, const Sink& sink);
-Response FetchWinHttp(const Request& request, const Sink& sink);
+Response Fetch(Engine engine, const Request& request, const Sink& sink = {}, const HeaderSink& headers = {});
+Response FetchBits(const Request& request, const Sink& sink, const HeaderSink& headers);
+Response FetchWinHttp(const Request& request, const Sink& sink, const HeaderSink& headers);
 }

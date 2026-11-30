@@ -32,7 +32,7 @@ struct ScopedJob
     ~ScopedJob() { if (job && !completed) job->Cancel(); }
 };
 }
-Response FetchBits(const Request& request, const Sink& sink)
+Response FetchBits(const Request& request, const Sink& sink, const HeaderSink& headers)
 {
     if (!request.body.empty()) throw std::invalid_argument("BITS download jobs do not accept arbitrary request bodies");
     bits::Manager manager;
@@ -112,6 +112,8 @@ Response FetchBits(const Request& request, const Sink& sink)
     }
     if (job->Complete() != S_OK) throw std::runtime_error("BITS could not finalize file");
     scoped.completed = true;
+    response.contentLength = std::filesystem::file_size(file.path);
+    if (headers) headers(response);
     std::ifstream input(file.path, std::ios::binary);
     if (!input) throw std::runtime_error("Read BITS response");
     // AddFileWithRanges writes the selected ranges contiguously in the local file.
