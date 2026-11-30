@@ -3,6 +3,7 @@
 #include "BitsCallback.h"
 #include <map>
 #include <memory>
+#include <optional>
 #include <bitsmsg.h>
 #include <cwctype>
 
@@ -65,6 +66,8 @@ void Worker::Run(std::promise<void> ready)
         Manager manager;
         ipc::DatagramMailbox mailbox;
         mailbox.Open(slot.c_str());
+        std::optional<ipc::DatagramSender> events;
+        if (!output.empty()) events.emplace(output.c_str());
         std::map<std::int32_t, Job> jobs;
         Microsoft::WRL::ComPtr<Callback> callback;
         const auto notifications = std::make_shared<ipc::DatagramSender>(slot.c_str());
@@ -74,7 +77,7 @@ void Worker::Run(std::promise<void> ready)
             command.job = id;
             notifications->Write(ipc::Encode(command));
         }));
-        const auto publish = [this](std::int32_t id, Job& job, ipc::BitsEventType type)
+        const auto publish = [&events](std::int32_t id, Job& job, ipc::BitsEventType type)
         {
             const Job::Metadata metadata = job.Inspect();
             ipc::BitsEvent event;
@@ -88,7 +91,7 @@ void Worker::Run(std::promise<void> ready)
             event.error = metadata.error;
             event.context = metadata.errorContext;
             event.errorCount = metadata.errorCount;
-            if (!output.empty()) ipc::Send(output.c_str(), ipc::Encode(event));
+            if (events) events->Write(ipc::Encode(event));
         };
         ready.set_value();
         started = true;
@@ -133,7 +136,7 @@ void Worker::Run(std::promise<void> ready)
                         event.id = command.id;
                         event.job = command.job;
                         event.error = BG_E_NOT_FOUND;
-                        if (!output.empty()) ipc::Send(output.c_str(), ipc::Encode(event));
+                        if (events) events->Write(ipc::Encode(event));
                     }
                     else
                     {
@@ -188,7 +191,7 @@ void Worker::Run(std::promise<void> ready)
                             event.state = BG_JOB_STATE_ACKNOWLEDGED;
                         }
                         jobs.erase(command.id);
-                        if (!output.empty()) ipc::Send(output.c_str(), ipc::Encode(event));
+                        if (events) events->Write(ipc::Encode(event));
                         break;
                     }
                     case ipc::BitsOp::Priority: job.SetPriority(command.priority); break;
@@ -199,7 +202,7 @@ void Worker::Run(std::promise<void> ready)
                         event.id = command.id;
                         event.job = job.Id();
                         event.details = job.Details();
-                        if (!output.empty()) ipc::Send(output.c_str(), ipc::Encode(event));
+                        if (events) events->Write(ipc::Encode(event));
                         break;
                     }
                     default: break;
@@ -216,7 +219,7 @@ void Worker::Run(std::promise<void> ready)
                 event.job = command.job;
                 const Error* native = dynamic_cast<const Error*>(&error);
                 event.error = native ? native->code : E_FAIL;
-                if (!output.empty()) ipc::Send(output.c_str(), ipc::Encode(event));
+                if (events) events->Write(ipc::Encode(event));
             }
             mailbox.Arm();
         }

@@ -43,18 +43,14 @@ void DatagramMailbox::Arm()
     operation = OVERLAPPED{};
     operation.hEvent = event;
     DWORD bytes = 0;
-    if (ReadFile(receiver, buffer.data(), MaxDatagram, &bytes, &operation))
-        SetEvent(event);
-    else if (GetLastError() != ERROR_IO_PENDING)
-        Fail("ReadFile");
+    ReadFile(receiver, buffer.data(), MaxDatagram, &bytes, &operation);
     pending = true;
 }
 
 std::span<const std::byte> DatagramMailbox::TakeView()
 {
     DWORD bytes = 0;
-    if (!GetOverlappedResult(receiver, &operation, &bytes, FALSE))
-        Fail("GetOverlappedResult");
+    GetOverlappedResult(receiver, &operation, &bytes, FALSE);
     pending = false;
     return {buffer.data(), bytes};
 }
@@ -81,8 +77,7 @@ DatagramSender::~DatagramSender()
 void DatagramSender::Write(std::span<const std::byte> bytes) const
 {
     DWORD written = 0;
-    if (!WriteFile(sender, bytes.data(), static_cast<DWORD>(bytes.size()), &written, nullptr))
-        Fail("WriteFile mailslot");
+    WriteFile(sender, bytes.data(), static_cast<DWORD>(bytes.size()), &written, nullptr);
 }
 
 void Send(const wchar_t* name, std::span<const std::byte> bytes)

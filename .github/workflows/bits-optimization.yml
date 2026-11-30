@@ -4,9 +4,11 @@ on:
     branches:
       - 'feat/v0.6.1-*'
       - 'feat/v0.6.2-*'
+      - 'feat/v0.6.3-*'
       - main
     paths:
       - 'src/transfer/**'
+      - 'src/ipc/**'
       - 'tests/transfer/**'
       - 'tools/fixtures/**'
       - '.github/workflows/bits-optimization.yml'

@@ -3,6 +3,7 @@
 #include <atomic>
 #include <future>
 #include <thread>
+#include <optional>
 
 namespace transfer
 {
@@ -20,6 +21,7 @@ private:
     void Download(storage::DownloadRecord record, std::atomic<Control>& control, std::stop_token cancellation);
     void Publish(const storage::DownloadRecord& record);
     std::wstring output;
+    std::optional<ipc::DatagramSender> eventSender;
     HANDLE stop = nullptr;
     std::thread thread;
 };

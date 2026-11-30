@@ -7,8 +7,8 @@ class UiMailbox final
 public:
     ~UiMailbox();
     bool Open(const wchar_t* name);
-    bool Arm();
-    bool Take(std::uint32_t& value);
+    void Arm();
+    std::uint32_t Take();
     HANDLE Event() const { return event; }
 
 private:

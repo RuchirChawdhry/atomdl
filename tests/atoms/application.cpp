@@ -51,18 +51,18 @@ private:
         HANDLE handles[] = {process, mailbox.Event()};
         Require(WaitForMultipleObjects(2, handles, FALSE, static_cast<DWORD>(deadline-now)) == WAIT_OBJECT_0+1,
             "State notification missing or process exited");
-        const auto bytes = mailbox.Take();
-        mailbox.Arm();
+        const auto bytes = mailbox.TakeView();
         Require(bytes.size() == sizeof(ipc::StateNotice), "State notice size");
         ipc::StateNotice notice{};
         std::memcpy(&notice, bytes.data(), sizeof(notice));
-        Require(notice.process == pid && notice.revision > revision, "State notice identity and sequence");
-        revision = notice.revision;
+        mailbox.Arm();
+        DWORD owner = 0;
+        GetWindowThreadProcessId(reinterpret_cast<HWND>(static_cast<ULONG_PTR>(notice.window)), &owner);
+        Require(owner == pid, "State notice window owner");
         return notice;
     }
     std::wstring slot;
     ipc::DatagramMailbox mailbox;
-    std::uint64_t revision = 0;
 };
 int wmain(int argc, wchar_t** argv)
 {

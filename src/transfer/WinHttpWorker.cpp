@@ -62,7 +62,7 @@ void WinHttpWorker::Publish(const storage::DownloadRecord& record)
     ipc::CatalogEvent event;
     event.type = ipc::CatalogEventType::Changed;
     event.record = record;
-    ipc::Send(output.c_str(), ipc::Encode(event));
+    eventSender->Write(ipc::Encode(event));
 }
 void WinHttpWorker::Download(storage::DownloadRecord record, std::atomic<Control>& control, std::stop_token cancellation)
 {
@@ -218,6 +218,7 @@ void WinHttpWorker::Run(std::promise<void> ready)
     {
         ipc::DatagramMailbox mailbox;
         mailbox.Open(ipc::WinHttpSlot().c_str());
+        eventSender.emplace(output.c_str());
         ready.set_value();
         started = true;
         HANDLE events[] = {stop, mailbox.Event()};

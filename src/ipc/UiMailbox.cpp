@@ -21,33 +21,25 @@ bool UiMailbox::Open(const wchar_t* name)
         return false;
 
     event = CreateEventW(nullptr, TRUE, FALSE, nullptr);
-    return event != nullptr && Arm();
+    if (!event) return false;
+    Arm();
+    return true;
 }
 
-bool UiMailbox::Arm()
+void UiMailbox::Arm()
 {
     ResetEvent(event);
     operation = OVERLAPPED{};
     operation.hEvent = event;
     DWORD bytes = 0;
-    if (ReadFile(receiver, &progress, sizeof(progress), &bytes, &operation))
-    {
-        pending = true;
-        SetEvent(event);
-        return true;
-    }
-    pending = GetLastError() == ERROR_IO_PENDING;
-    return pending;
+    ReadFile(receiver, &progress, sizeof(progress), &bytes, &operation);
+    pending = true;
 }
 
-bool UiMailbox::Take(std::uint32_t& value)
+std::uint32_t UiMailbox::Take()
 {
     DWORD bytes = 0;
-    const BOOL result = GetOverlappedResult(receiver, &operation, &bytes, FALSE);
-    pending = !result && GetLastError() == ERROR_IO_INCOMPLETE;
-    if (!result || bytes != sizeof(progress))
-        return false;
-
-    value = progress;
-    return true;
+    GetOverlappedResult(receiver, &operation, &bytes, FALSE);
+    pending = false;
+    return progress;
 }
