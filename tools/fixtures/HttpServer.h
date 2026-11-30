@@ -170,11 +170,11 @@ private:
             std::string packet = field("bits-packet-type");
             std::transform(packet.begin(), packet.end(), packet.begin(), [](unsigned char c) { return static_cast<char>(tolower(c)); });
             const std::string session = "{a70d1000-1357-4321-9876-123456789abc}";
-            std::osyncstream(std::cout) << "bits_upload_packet=" << packet << " header=" << request.substr(0,request.find("\r\n\r\n")) << '\n';
+            std::osyncstream(std::cout) << "bits_upload_packet=" << packet << " header=" << request.substr(0,request.find("\r\n\r\n")) << std::endl;
             std::string response = "HTTP/1.1 200 OK\r\nBITS-Packet-Type: Ack\r\n";
             if (packet == "create-session")
             {
-                const std::string offered = field("bits-supported-protocol");
+                const std::string offered = field("bits-supported-protocols");
                 const auto first = offered.find('{');
                 const auto last = offered.find('}', first);
                 if (first == std::string::npos || last == std::string::npos) return;
