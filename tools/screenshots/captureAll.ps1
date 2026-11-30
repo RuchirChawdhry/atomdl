@@ -1,7 +1,8 @@
 param(
     [Parameter(Mandatory)][string]$Executable,
     [Parameter(Mandatory)][string]$Capture,
-    [Parameter(Mandatory)][string]$OutputDirectory
+    [Parameter(Mandatory)][string]$OutputDirectory,
+    [ValidateRange(1,27)][int]$FirstScenario = 1
 )
 
 $ErrorActionPreference = 'Stop'
@@ -10,7 +11,7 @@ $Capture = [IO.Path]::GetFullPath($Capture)
 $OutputDirectory = [IO.Path]::GetFullPath($OutputDirectory)
 New-Item -ItemType Directory -Force -Path $OutputDirectory | Out-Null
 
-foreach ($scenario in 1..27) {
+foreach ($scenario in $FirstScenario..27) {
     $prefix = '{0:00}-' -f $scenario
     Get-ChildItem -Path $OutputDirectory -Filter "$prefix*.png" | Remove-Item -Force
     try {
@@ -34,4 +35,5 @@ Write-Host "Captured $($images.Count) PNG files."
 if ($env:GITHUB_OUTPUT) {
     "count=$($images.Count)" >> $env:GITHUB_OUTPUT
 }
+if ($images.Count -eq 0) { throw "No screenshots captured." }
 exit 0

@@ -24,11 +24,24 @@ jobs:
         run: cmake --preset windows-x64 -DBUILD_TESTING=OFF -DBUILD_SCREENSHOTS=ON
       - name: Build application and capture utility
         run: cmake --build --preset release --parallel --target AtomDL AtomInspector TransferInspector captureScreenshots
+      - name: Capture and verify main-window preview
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force captured-screenshots | Out-Null
+          & build/windows-x64/tools/screenshots/Release/captureScreenshots.exe build/windows-x64/Release/AtomDL.exe captured-screenshots 1
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path captured-screenshots/01-initial.png)) {
+            throw "Main-window capture failed; do not repeat a broken discovery path."
+          }
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: AtomDL-main-preview
+          path: captured-screenshots/01-initial.png
+          if-no-files-found: error
       - name: Capture screenshots
         id: capture
         shell: pwsh
         run: |
-          ./tools/screenshots/captureAll.ps1 -Executable build/windows-x64/Release/AtomDL.exe -Capture build/windows-x64/tools/screenshots/Release/captureScreenshots.exe -OutputDirectory captured-screenshots
+          ./tools/screenshots/captureAll.ps1 -Executable build/windows-x64/Release/AtomDL.exe -Capture build/windows-x64/tools/screenshots/Release/captureScreenshots.exe -OutputDirectory captured-screenshots -FirstScenario 2
       - name: Require complete capture for release
         if: ${{ inputs.expected-count > 0 }}
         shell: pwsh

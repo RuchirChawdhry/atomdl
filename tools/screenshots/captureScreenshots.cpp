@@ -22,11 +22,33 @@ void Require(bool condition, const char* operation)
         throw std::runtime_error(operation);
 }
 
+// Locate the native progress control by its resource ID, regardless of
+// whether its parent is CStatusBar, CMFCStatusBar, or another MFC pane.
+BOOL CALLBACK FindProgressControl(HWND child, LPARAM parameter)
+{
+    if (GetDlgCtrlID(child) != IDC_PROGRESS)
+        return TRUE;
+    wchar_t name[64]{};
+    GetClassNameW(child, name, _countof(name));
+    if (lstrcmpiW(name, PROGRESS_CLASSW) != 0)
+        return TRUE;
+    *reinterpret_cast<HWND*>(parameter) = child;
+    return FALSE;
+}
+
+HWND FindProgress(HWND window)
+{
+    HWND progress = nullptr;
+    EnumChildWindows(window, FindProgressControl, reinterpret_cast<LPARAM>(&progress));
+    return progress;
+}
+
 struct WindowSearch
 {
     DWORD processId;
     HWND window = nullptr;
-    const wchar_t* title = L"AtomDL";
+    // Null title selects the main frame by stable native control IDs.
+    const wchar_t* title = nullptr;
 };
 
 BOOL CALLBACK FindWindowForProcess(HWND window, LPARAM parameter)
@@ -37,32 +59,39 @@ BOOL CALLBACK FindWindowForProcess(HWND window, LPARAM parameter)
     if (processId != search.processId || !IsWindowVisible(window))
         return TRUE;
 
-    wchar_t title[64]{};
-    GetWindowTextW(window, title, 64);
-    if (std::wstring(title) != search.title)
+    if (search.title)
+    {
+        wchar_t title[64]{};
+        GetWindowTextW(window, title, _countof(title));
+        if (lstrcmpW(title, search.title) != 0)
+            return TRUE;
+    }
+    else if (!GetDlgItem(window, IDC_DOWNLOADS) || !GetDlgItem(window, IDC_CATEGORIES))
         return TRUE;
 
     search.window = window;
     return FALSE;
 }
 
-HWND FindProgress(HWND window)
+HWND WaitForWindow(const PROCESS_INFORMATION& process)
 {
-    HWND status = FindWindowExW(window, nullptr, STATUSCLASSNAMEW, nullptr);
-    return GetDlgItem(status, IDC_PROGRESS);
-}
-
-HWND WaitForWindow(DWORD processId)
-{
-    WindowSearch search{processId};
     for (int attempt = 0; attempt < 100; ++attempt)
     {
+        WindowSearch search{process.dwProcessId};
         EnumWindows(FindWindowForProcess, reinterpret_cast<LPARAM>(&search));
-        if (search.window != nullptr && FindProgress(search.window) != nullptr)
+        if (search.window)
+        {
+            Require(FindProgress(search.window) != nullptr, "AtomDL frame found; native progress control missing");
             return search.window;
-        Sleep(50);
+        }
+        if (WaitForSingleObject(process.hProcess, 50) == WAIT_OBJECT_0)
+        {
+            DWORD code = 0;
+            GetExitCodeProcess(process.hProcess, &code);
+            throw std::runtime_error("AtomDL exited before displaying its frame: " + std::to_string(code));
+        }
     }
-    throw std::runtime_error("AtomDL window did not appear");
+    throw std::runtime_error("AtomDL main frame with download list and categories did not appear");
 }
 
 HWND WaitForDialog(DWORD processId, const wchar_t* title = L"Add URL")
@@ -514,7 +543,7 @@ int wmain(int argc, wchar_t** argv)
         }
         Require(CreateProcessW(argv[1], command.data(), nullptr, nullptr, FALSE, 0,
                                nullptr, nullptr, &startup, &process), "CreateProcessW");
-        window = WaitForWindow(process.dwProcessId);
+        window = WaitForWindow(process);
 
         if (scenario >= 2 && scenario <= 13)
         {
