@@ -2,6 +2,7 @@
 #include "EsentDatabase.h"
 #include "DownloadStore.h"
 #include "../ipc/BitsProtocol.h"
+#include "../ipc/TransferProtocol.h"
 #include <bitsmsg.h>
 #include <stdexcept>
 #include <utility>
@@ -64,6 +65,37 @@ void StartBits(DownloadStore& store, const DownloadRecord& request)
     record.errorCode.reset();
     store.Update(record);
     SendBits(ipc::BitsOp::Create, record);
+}
+void SendWinHttp(ipc::TransferOp operation, const DownloadRecord& record)
+{
+    ipc::TransferCommand command;
+    command.operation = operation;
+    command.record = record;
+    ipc::Send(ipc::WinHttpSlot().c_str(), ipc::Encode(command));
+}
+void StartWinHttp(DownloadStore& store, const DownloadRecord& request)
+{
+    DownloadRecord record = store.Get(request.id).value();
+    if (record.status == DownloadStatus::Completed || record.status == DownloadStatus::Downloading)
+        throw std::runtime_error("Download already started or completed");
+    if (request.destinationPath.empty() || !std::filesystem::path(request.destinationPath).is_absolute())
+        throw std::runtime_error("Select an absolute destination path");
+    if (std::filesystem::exists(request.destinationPath))
+        throw std::runtime_error("Destination already exists");
+    for (const DownloadRecord& item : store.Enumerate())
+        if (item.id != record.id && !item.destinationPath.empty() &&
+            _wcsicmp(item.destinationPath.c_str(), request.destinationPath.c_str()) == 0)
+            throw std::runtime_error("Destination belongs to another catalog entry");
+    record.destinationPath = request.destinationPath;
+    record.status = DownloadStatus::Downloading;
+    record.dateStarted = Now();
+    record.dateModified = *record.dateStarted;
+    record.dateCompleted.reset();
+    record.downloadedBytes = 0;
+    record.totalBytes.reset();
+    record.errorCode.reset();
+    store.Update(record);
+    SendWinHttp(ipc::TransferOp::Start, record);
 }
 void ApplyBits(DownloadStore& store, const ipc::BitsEvent& event)
 {
@@ -190,7 +222,7 @@ void Publish(DownloadStore& store, const std::wstring& output, const ipc::Catalo
     ipc::Send(output.c_str(), ipc::Encode(event));
 }
 }
-StorageWorker::StorageWorker(DatabasePaths paths, std::wstring output, bool useBits) : output(std::move(output)), useBits(useBits)
+StorageWorker::StorageWorker(DatabasePaths paths, std::wstring output, bool useBits, bool useWinHttp) : output(std::move(output)), useBits(useBits), useWinHttp(useWinHttp)
 {
     stop = CreateEventW(nullptr, TRUE, FALSE, nullptr);
     if (!stop)
@@ -246,16 +278,53 @@ void StorageWorker::Run(const DatabasePaths& paths, std::promise<void> ready)
             mailbox.Open(slot.c_str());
             ipc::DatagramMailbox bitsEvents;
             if (useBits) bitsEvents.Open(ipc::BitsEventsSlot().c_str());
+            ipc::DatagramMailbox winHttpEvents;
+            if (useWinHttp) winHttpEvents.Open(ipc::WinHttpEventsSlot().c_str());
             ready.set_value();
             initialized = true;
             ipc::CatalogQuery query;
-            HANDLE handles[] = {stop, mailbox.Event(), bitsEvents.Event()};
+            HANDLE handles[] = {stop, mailbox.Event(), nullptr, nullptr};
+            DWORD count = 2;
+            DWORD bitsIndex = MAXDWORD, winHttpIndex = MAXDWORD;
+            if (useBits) { bitsIndex = count; handles[count++] = bitsEvents.Event(); }
+            if (useWinHttp) { winHttpIndex = count; handles[count++] = winHttpEvents.Event(); }
             for (;;)
             {
-                const DWORD wait = WaitForMultipleObjects(useBits ? 3 : 2, handles, FALSE, INFINITE);
+                const DWORD wait = WaitForMultipleObjects(count, handles, FALSE, INFINITE);
                 if (wait == WAIT_OBJECT_0)
                     break;
-                if (useBits && wait == WAIT_OBJECT_0 + 2)
+                if (useWinHttp && wait == WAIT_OBJECT_0 + winHttpIndex)
+                {
+                    try
+                    {
+                        const ipc::CatalogEvent event = ipc::DecodeEvent(winHttpEvents.Take());
+                        const auto existing = store.Get(event.record.id);
+                        if (existing && existing->engine == transfer::Engine::WinHttp)
+                        {
+                            store.Update(event.record);
+                            if (!output.empty())
+                            {
+                                const bool stableOrder = existing->status == event.record.status &&
+                                    (query.order != ipc::CatalogOrder::TotalBytes || existing->totalBytes == event.record.totalBytes) &&
+                                    (query.order != ipc::CatalogOrder::DownloadedBytes || existing->downloadedBytes == event.record.downloadedBytes);
+                                if (stableOrder)
+                                {
+                                    if (!query.status || query.status == static_cast<std::uint8_t>(event.record.status))
+                                    {
+                                        ipc::CatalogEvent changed = event;
+                                        changed.query = query;
+                                        ipc::Send(output.c_str(), ipc::Encode(changed));
+                                    }
+                                }
+                                else Publish(store, output, query);
+                            }
+                        }
+                    }
+                    catch (const std::exception& error) { OutputDebugStringA(error.what()); }
+                    winHttpEvents.Arm();
+                    continue;
+                }
+                if (useBits && wait == WAIT_OBJECT_0 + bitsIndex)
                 {
                     try
                     {
@@ -316,18 +385,42 @@ void StorageWorker::Run(const DatabasePaths& paths, std::promise<void> ready)
                         if (useBits && record && record->bitsJobId &&
                             record->status != DownloadStatus::Completed && record->status != DownloadStatus::Cancelled)
                             throw std::runtime_error("Cancel the active BITS job before removing the catalog entry");
+                        if (useWinHttp && record && record->engine == transfer::Engine::WinHttp &&
+                            record->dateStarted && record->status != DownloadStatus::Completed &&
+                            record->status != DownloadStatus::Cancelled)
+                            throw std::runtime_error("Cancel the WinHTTP download before removing the catalog entry");
                         store.Delete(command.id);
                         break;
                     }
                     case ipc::StorageOp::Query: query = command.query; break;
                     case ipc::StorageOp::ReconcileBits:
-                        if (useBits)
-                            for (const DownloadRecord& record : store.Enumerate())
-                                if ((record.bitsJobId || (record.dateStarted && !record.destinationPath.empty())) &&
-                                    record.status != DownloadStatus::Completed && record.status != DownloadStatus::Cancelled)
-                                    SendBits(ipc::BitsOp::Reconnect, record);
+                        for (DownloadRecord record : store.Enumerate())
+                        {
+                            if (record.engine == transfer::Engine::WinHttp)
+                            {
+                                if (useWinHttp && record.status == DownloadStatus::Downloading)
+                                {
+                                    record.status = DownloadStatus::Paused;
+                                    record.dateModified = Now();
+                                    store.Update(record);
+                                }
+                                continue;
+                            }
+                            if (useBits && (record.bitsJobId || (record.dateStarted && !record.destinationPath.empty())) &&
+                                record.status != DownloadStatus::Completed && record.status != DownloadStatus::Cancelled)
+                                SendBits(ipc::BitsOp::Reconnect, record);
+                        }
                         break;
-                    case ipc::StorageOp::StartBits: if (useBits) StartBits(store, command.record); break;
+                    case ipc::StorageOp::StartBits:
+                    {
+                        const DownloadRecord record = store.Get(command.record.id).value();
+                        if (record.engine == transfer::Engine::WinHttp)
+                        {
+                            if (useWinHttp) StartWinHttp(store, command.record);
+                        }
+                        else if (useBits) StartBits(store, command.record);
+                        break;
+                    }
                     case ipc::StorageOp::ResumeBits:
                     case ipc::StorageOp::RetryBits:
                     case ipc::StorageOp::SuspendBits:
@@ -335,8 +428,19 @@ void StorageWorker::Run(const DatabasePaths& paths, std::promise<void> ready)
                     case ipc::StorageOp::InspectBits:
                     case ipc::StorageOp::PriorityBits:
                     {
-                        if (!useBits) break;
                         const DownloadRecord record = store.Get(command.id).value();
+                        if (record.engine == transfer::Engine::WinHttp)
+                        {
+                            if (!useWinHttp) break;
+                            if (command.operation == ipc::StorageOp::ResumeBits || command.operation == ipc::StorageOp::RetryBits)
+                                StartWinHttp(store, record);
+                            else if (command.operation == ipc::StorageOp::SuspendBits)
+                                SendWinHttp(ipc::TransferOp::Pause, record);
+                            else if (command.operation == ipc::StorageOp::CancelBits)
+                                SendWinHttp(ipc::TransferOp::Cancel, record);
+                            break;
+                        }
+                        if (!useBits) break;
                         if (command.operation == ipc::StorageOp::RetryBits &&
                             (!record.bitsJobId || record.status == DownloadStatus::Cancelled))
                         {
