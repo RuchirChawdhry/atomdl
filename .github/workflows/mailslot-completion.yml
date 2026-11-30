@@ -12,6 +12,10 @@ permissions:
   contents: read
 jobs:
   compare:
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [completion, pool]
     runs-on: windows-2022
     timeout-minutes: 15
     steps:
@@ -21,7 +25,7 @@ jobs:
       - name: Run matched native one-way experiments
         shell: pwsh
         run: |
-          ctest --preset release -V -R '^mailslot\.completion\.' | Tee-Object -FilePath mailslot-completion.log
+          ctest --preset release -V -R '^mailslot\.${{ matrix.suite }}\.' | Tee-Object -FilePath mailslot-completion.log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Export JSONL
         if: always()
@@ -35,7 +39,7 @@ jobs:
       - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
-          name: mailslot-completion-results
+          name: mailslot-${{ matrix.suite }}-results
           path: |
             mailslot-completion.log
             mailslot-completion.jsonl

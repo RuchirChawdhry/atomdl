@@ -15,3 +15,13 @@ ctest --preset release -V -R '^mailslot\.completion\.'
 ```
 
 Experimental branch only. Production remains on the v0.6.3 transport until measurements support a choice. See the [dedicated workflow](https://github.com/RuchirChawdhry/atomdl/actions/workflows/mailslot-completion.yml) for raw results.
+
+## M010 — reusable WriteFileEx operation pool
+
+Retain ReadFile/event completion on the receiving thread and compare WriteFileEx with one operation slot per message (count-sized control) against capacities 1, 16, 64, 256, 1024 and 4096. Use the same writer implementation, data generation, receiver and validation in all profiles. Each slot owns an OVERLAPPED and a 256-byte payload buffer; the native write completion routine returns that slot to the issuing thread's free stack. There is no inter-thread lock, acknowledgement or receiver dependency. The writer enters a blocking alertable wait only when all slots are in flight or when draining the final callbacks. One-slot mode is deliberately a serialized native completion control, not a proposed production setting.
+
+Report the same timings and integrity metrics as M009, plus pool capacity, reserved slot/free-stack bytes (not whole-process memory), peak occupied slots, pool-exhaustion waits, and complete-operation throughput including callback drain. Three rotated rounds for each of the same three workloads. Per-message latency begins immediately before submission; time waiting for an available slot is included in producer/overall time, not that latency metric. The receiver/test instrumentation uses preallocated arrays common to every profile. Native completion is necessary for safe buffer reuse, not delivery acknowledgement.
+
+```powershell
+ctest --preset release -V -R '^mailslot\.pool\.'
+```

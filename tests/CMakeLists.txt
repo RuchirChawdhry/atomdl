@@ -24,3 +24,8 @@ add_test(NAME mailslot.completion.small COMMAND mailslotCompletion 10000 4)
 add_test(NAME mailslot.completion.medium COMMAND mailslotCompletion 10000 256)
 add_test(NAME mailslot.completion.stress COMMAND mailslotCompletion 100000 4)
 set_tests_properties(mailslot.completion.small mailslot.completion.medium mailslot.completion.stress PROPERTIES TIMEOUT 180)
+
+add_test(NAME mailslot.pool.small COMMAND mailslotCompletion 10000 4 pool)
+add_test(NAME mailslot.pool.medium COMMAND mailslotCompletion 10000 256 pool)
+add_test(NAME mailslot.pool.stress COMMAND mailslotCompletion 100000 4 pool)
+set_tests_properties(mailslot.pool.small mailslot.pool.medium mailslot.pool.stress PROPERTIES TIMEOUT 180)
