@@ -1,0 +1,6 @@
+set(CMAKE_MFC_FLAG 0)
+add_library(AtomDLTransfer STATIC Transfer.cpp WinHttp.cpp Bits.cpp)
+target_include_directories(AtomDLTransfer PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+target_compile_options(AtomDLTransfer PRIVATE /W4 /permissive- /utf-8)
+target_compile_definitions(AtomDLTransfer PUBLIC UNICODE _UNICODE NOMINMAX)
+target_link_libraries(AtomDLTransfer PUBLIC AtomDLBits winhttp)

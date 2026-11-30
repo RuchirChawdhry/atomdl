@@ -1,0 +1,136 @@
+#include "Transfer.h"
+#include "BitsManager.h"
+#include <bits5_0.h>
+#include <bits10_2.h>
+#include <array>
+#include <algorithm>
+#include <fstream>
+#include <memory>
+#include <sstream>
+
+namespace transfer
+{
+namespace
+{
+struct TemporaryFile
+{
+    std::filesystem::path path;
+    TemporaryFile()
+    {
+        wchar_t directory[MAX_PATH]{}, file[MAX_PATH]{};
+        if (!GetTempPathW(MAX_PATH, directory) || !GetTempFileNameW(directory, L"adl", 0, file))
+            throw std::runtime_error("Create temporary BITS path");
+        path = file;
+        std::filesystem::remove(path);
+    }
+    ~TemporaryFile() { std::error_code error; std::filesystem::remove(path, error); }
+};
+struct ScopedJob
+{
+    Microsoft::WRL::ComPtr<IBackgroundCopyJob> job;
+    bool completed = false;
+    ~ScopedJob() { if (job && !completed) job->Cancel(); }
+};
+}
+Response FetchBits(const Request& request, const Sink& sink)
+{
+    if (!request.body.empty()) throw std::invalid_argument("BITS download jobs do not accept arbitrary request bodies");
+    bits::Manager manager;
+    TemporaryFile file;
+    ScopedJob scoped;
+    GUID id{};
+    bits::Check(manager.Native()->CreateJob(L"AtomDL fetch", BG_JOB_TYPE_DOWNLOAD, &id, scoped.job.GetAddressOf()), "CreateJob");
+    IBackgroundCopyJob* job = scoped.job.Get();
+    bits::Check(job->SetPriority(BG_JOB_PRIORITY_FOREGROUND), "SetPriority");
+    if (request.noProxy) bits::Check(job->SetProxySettings(BG_JOB_PROXY_USAGE_NO_PROXY, nullptr, nullptr), "SetProxySettings");
+    if (request.dynamic)
+    {
+        Microsoft::WRL::ComPtr<IBackgroundCopyJob5> extended;
+        bits::Check(scoped.job.As(&extended), "Job5");
+        BITS_JOB_PROPERTY_VALUE value{};
+        value.Enable = TRUE;
+        bits::Check(extended->SetProperty(BITS_JOB_PROPERTY_DYNAMIC_CONTENT, value), "Dynamic content");
+    }
+    if (!request.headers.empty())
+    {
+        Microsoft::WRL::ComPtr<IBackgroundCopyJobHttpOptions> options;
+        bits::Check(scoped.job.As(&options), "HTTP options");
+        bits::Check(options->SetCustomHeaders(request.headers.c_str()), "SetCustomHeaders");
+    }
+    if (request.method != L"GET")
+    {
+        Microsoft::WRL::ComPtr<IBackgroundCopyJobHttpOptions2> options;
+        bits::Check(scoped.job.As(&options), "HTTP options2");
+        bits::Check(options->SetHttpMethod(request.method.c_str()), "SetHttpMethod");
+    }
+    if (request.range)
+    {
+        Microsoft::WRL::ComPtr<IBackgroundCopyJob3> extended;
+        bits::Check(scoped.job.As(&extended), "Job3");
+        BG_FILE_RANGE range{request.range->offset, request.range->length};
+        bits::Check(extended->AddFileWithRanges(request.url.c_str(), file.path.c_str(), 1, &range), "AddFileWithRanges");
+    }
+    else bits::Check(job->AddFile(request.url.c_str(), file.path.c_str()), "AddFile");
+    bits::Check(job->Resume(), "Resume");
+    const ULONGLONG start = GetTickCount64();
+    for (;;)
+    {
+        BG_JOB_STATE state{};
+        bits::Check(job->GetState(&state), "GetState");
+        if (state == BG_JOB_STATE_TRANSFERRED) break;
+        if (state == BG_JOB_STATE_ERROR)
+        {
+            Microsoft::WRL::ComPtr<IBackgroundCopyError> error;
+            BG_ERROR_CONTEXT context{};
+            HRESULT code{};
+            bits::Check(job->GetError(error.GetAddressOf()), "GetError");
+            bits::Check(error->GetError(&context, &code), "Get native error");
+            throw bits::Error(code, "BITS transfer");
+        }
+        if (GetTickCount64() - start >= request.timeoutMs) throw std::runtime_error("BITS transfer timed out");
+        Sleep(20);
+    }
+    Response response;
+    Microsoft::WRL::ComPtr<IEnumBackgroundCopyFiles> files;
+    bits::Check(job->EnumFiles(files.GetAddressOf()), "EnumFiles");
+    Microsoft::WRL::ComPtr<IBackgroundCopyFile> entry;
+    ULONG fetched = 0;
+    bits::Check(files->Next(1, entry.GetAddressOf(), &fetched), "Next file");
+    Microsoft::WRL::ComPtr<IBackgroundCopyFile5> extended;
+    if (fetched && SUCCEEDED(entry.As(&extended)))
+    {
+        BITS_FILE_PROPERTY_VALUE value{};
+        if (SUCCEEDED(extended->GetProperty(BITS_FILE_PROPERTY_ID_HTTP_RESPONSE_HEADERS, &value)) && value.String)
+        {
+            response.headers = value.String;
+            CoTaskMemFree(value.String);
+            std::wistringstream line(response.headers);
+            std::wstring protocol;
+            unsigned status = 0;
+            if (line >> protocol >> status && protocol.starts_with(L"HTTP/")) response.status = status;
+        }
+    }
+    if (job->Complete() != S_OK) throw std::runtime_error("BITS could not finalize file");
+    scoped.completed = true;
+    std::ifstream input(file.path, std::ios::binary);
+    if (!input) throw std::runtime_error("Read BITS response");
+    // BITS writes selected ranges at their original offsets when the output is sparse.
+    if (request.range && std::filesystem::file_size(file.path) != request.range->length)
+        input.seekg(static_cast<std::streamoff>(request.range->offset));
+    std::array<char, 65536> buffer{};
+    for (;;)
+    {
+        const std::uint64_t remaining = request.range ? request.range->length - response.bytes : buffer.size();
+        if (!remaining) break;
+        input.read(buffer.data(), static_cast<std::streamsize>((std::min)(remaining, static_cast<std::uint64_t>(buffer.size()))));
+        const std::size_t count = static_cast<std::size_t>(input.gcount());
+        if (!count) break;
+        response.bytes += count;
+        if (sink) sink(std::span<const char>(buffer.data(), count));
+        else response.body.insert(response.body.end(), buffer.data(), buffer.data() + count);
+    }
+    if (input.bad() || (request.range && response.bytes != request.range->length))
+        throw std::runtime_error("Incomplete BITS response");
+    return response;
+}
+}
