@@ -2,6 +2,7 @@
 #include <windows.h>
 #include <commctrl.h>
 #include <cstdint>
+#include <cwctype>
 #include <filesystem>
 #include <iostream>
 #include <stdexcept>
@@ -237,25 +238,50 @@ void CaptureState(HWND window, const std::filesystem::path& dir,
     SaveWindow(window, dir / file);
 }
 
+BOOL CALLBACK FindMfcPopup(HWND window, LPARAM parameter)
+{
+    if (IsWindowVisible(window) && (GetWindowLongPtrW(window, GWL_STYLE) & WS_POPUP) &&
+        (GetClassLongPtrW(window, GCL_STYLE) & CS_SAVEBITS))
+    {
+        *reinterpret_cast<bool*>(parameter) = true;
+        return FALSE;
+    }
+    return TRUE;
+}
+
 void WaitForMenu(HWND window, bool open)
 {
     const DWORD thread = GetWindowThreadProcessId(window, nullptr);
     for (int attempt = 0; attempt < 100; ++attempt)
     {
         GUITHREADINFO info{sizeof(info)};
-        if (GetGUIThreadInfo(thread, &info) &&
-            ((info.flags & GUI_INMENUMODE) != 0) == open)
+        bool mfcPopup = false;
+        EnumThreadWindows(thread, FindMfcPopup, reinterpret_cast<LPARAM>(&mfcPopup));
+        const bool nativePopup = GetGUIThreadInfo(thread, &info) &&
+            (info.flags & GUI_INMENUMODE) != 0;
+        if ((nativePopup || mfcPopup) == open)
             return;
         Sleep(50);
     }
-    throw std::runtime_error(open ? "Native popup did not open" : "Native popup did not close");
+    throw std::runtime_error(open ? "Menu popup did not open" : "Menu popup did not close");
 }
 
 void CaptureMenu(HWND window, const std::filesystem::path& dir,
                  const wchar_t* file, wchar_t mnemonic)
 {
+    // CMFCMenuBar handles accelerators through its normal MFC message pump,
+    // rather than the Win32 nonclient WM_SYSCOMMAND menu path.
     SetForegroundWindow(window);
-    PostMessageW(window, WM_SYSCOMMAND, SC_KEYMENU, mnemonic);
+    const WORD key = static_cast<WORD>(std::towupper(mnemonic));
+    INPUT keys[4]{};
+    for (INPUT& input : keys) input.type = INPUT_KEYBOARD;
+    keys[0].ki.wVk = VK_MENU;
+    keys[1].ki.wVk = key;
+    keys[2].ki.wVk = key;
+    keys[2].ki.dwFlags = KEYEVENTF_KEYUP;
+    keys[3].ki.wVk = VK_MENU;
+    keys[3].ki.dwFlags = KEYEVENTF_KEYUP;
+    Require(SendInput(_countof(keys), keys, sizeof(INPUT)) == _countof(keys), "Activate MFC menu");
     WaitForMenu(window, true);
     CaptureState(window, dir, file);
 }
