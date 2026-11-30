@@ -1,5 +1,6 @@
 #include "Transfer.h"
 #include "BitsManager.h"
+#include "BitsFetchSupport.h"
 #include <bits5_0.h>
 #include <bits10_2.h>
 #include <array>
@@ -86,38 +87,42 @@ Response FetchBits(const Request& request, const Sink& sink, const HeaderSink& h
         bits::Check(extended->AddFileWithRanges(request.url.c_str(), file.path.c_str(), 1, &range), "AddFileWithRanges");
     }
     else bits::Check(job->AddFile(request.url.c_str(), file.path.c_str()), "AddFile");
-    bits::Check(job->Resume(), "Resume");
-    const ULONGLONG start = GetTickCount64();
-    for (;;)
-    {
-        BG_JOB_STATE state{};
-        bits::Check(job->GetState(&state), "GetState");
-        if (state == BG_JOB_STATE_TRANSFERRED) break;
-        if (state == BG_JOB_STATE_ERROR)
-        {
-            Microsoft::WRL::ComPtr<IBackgroundCopyError> error;
-            BG_ERROR_CONTEXT context{};
-            HRESULT code{};
-            bits::Check(job->GetError(error.GetAddressOf()), "GetError");
-            bits::Check(error->GetError(&context, &code), "Get native error");
-            throw bits::Error(code, "BITS transfer");
-        }
-        if (request.stop.stop_requested()) throw std::runtime_error("BITS request cancelled");
-        if (GetTickCount64() - start >= request.timeoutMs)
-        {
-            if (state == BG_JOB_STATE_TRANSIENT_ERROR)
-            {
-                Microsoft::WRL::ComPtr<IBackgroundCopyError> error;
-                BG_ERROR_CONTEXT context{};
-                HRESULT code{};
-                if (SUCCEEDED(job->GetError(error.GetAddressOf())) && SUCCEEDED(error->GetError(&context, &code)))
-                    throw bits::Error(code, "BITS transient transfer timeout");
-            }
-            throw std::runtime_error("BITS transfer timed out in state " + std::to_string(state));
-        }
-        Sleep(20);
-    }
     Response response;
+    std::unique_ptr<detail::Subscription> subscription;
+    if (request.bitsCompletion == BitsCompletion::Callback)
+        subscription = std::make_unique<detail::Subscription>(job);
+    detail::Event cancellation(true);
+    const std::stop_callback cancel(request.stop, [&] { SetEvent(cancellation.value); });
+    if (request.stop.stop_requested()) throw std::runtime_error("BITS request cancelled");
+    bits::Check(job->Resume(), "Resume");
+    const ULONGLONG deadline = GetTickCount64() + request.timeoutMs;
+    if (subscription)
+    {
+        // Terminal callbacks do not perform I/O or COM calls. The waiting caller
+        // handles the job and reads data outside the BITS callback thread.
+        const bool notified = detail::WaitChange(*subscription->state, cancellation.value, deadline);
+        BG_JOB_STATE state{};
+        ++response.bitsStateQueries;
+        bits::Check(job->GetState(&state), "GetState after callback");
+        if (!notified || state != BG_JOB_STATE_TRANSFERRED) detail::ThrowJobError(job, state);
+        response.bitsNotifications = subscription->state->terminal.load();
+        subscription.reset();
+    }
+    else
+    {
+        // Historical comparison control, never used by default.
+        for (;;)
+        {
+            BG_JOB_STATE state{};
+            ++response.bitsStateQueries;
+            bits::Check(job->GetState(&state), "GetState");
+            if (state == BG_JOB_STATE_TRANSFERRED) break;
+            if (state == BG_JOB_STATE_ERROR || GetTickCount64() >= deadline)
+                detail::ThrowJobError(job, state);
+            if (WaitForSingleObject(cancellation.value, 20) == WAIT_OBJECT_0)
+                throw std::runtime_error("BITS request cancelled");
+        }
+    }
     if (request.bitsUploadReply)
     {
         Microsoft::WRL::ComPtr<IBackgroundCopyJob2> extended;

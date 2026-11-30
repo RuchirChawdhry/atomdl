@@ -13,6 +13,8 @@
 namespace transfer
 {
 struct Range { std::uint64_t offset; std::uint64_t length; };
+enum class BitsCompletion { Callback, PollingBaseline };
+enum class BitsDelivery { Finalized, Temporary };
 struct Request
 {
     std::wstring url;
@@ -27,6 +29,8 @@ struct Request
     bool reuseSession = true;
     std::stop_token stop;
     std::uint64_t bytesPerSecond = 0;
+    BitsCompletion bitsCompletion = BitsCompletion::Callback;
+    BitsDelivery bitsDelivery = BitsDelivery::Finalized;
     bool bitsUploadReply = false;
     bool dynamic = false;
     bool noProxy = false;
@@ -41,6 +45,8 @@ struct Response
     bool incremental = false;
     std::optional<std::uint64_t> contentLength;
     std::optional<unsigned> protocolFlags;
+    unsigned bitsNotifications = 0;
+    unsigned bitsStateQueries = 0;
 };
 using HeaderSink = std::function<void(const Response&)>;
 std::optional<std::wstring> Header(const Response& response, std::wstring_view name);
