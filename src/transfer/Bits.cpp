@@ -14,16 +14,22 @@ namespace
 {
 struct TemporaryFile
 {
-    std::filesystem::path path;
+    std::filesystem::path directory, path;
     TemporaryFile()
     {
-        wchar_t directory[MAX_PATH]{}, file[MAX_PATH]{};
-        if (!GetTempPathW(MAX_PATH, directory) || !GetTempFileNameW(directory, L"adl", 0, file))
-            throw std::runtime_error("Create temporary BITS path");
-        path = file;
-        std::filesystem::remove(path);
+        GUID id{};
+        bits::Check(CoCreateGuid(&id), "Create temporary directory identifier");
+        wchar_t name[40]{};
+        if (!StringFromGUID2(id, name, _countof(name)))
+            throw std::runtime_error("Format temporary directory identifier");
+        directory = std::filesystem::temp_directory_path() / (std::wstring(L"AtomDL-") + name);
+        // Reserve the directory atomically and retain ownership until the BITS job
+        // is cancelled or completed. Never release a generated filename for reuse.
+        if (!std::filesystem::create_directory(directory))
+            throw std::runtime_error("Reserve unique BITS directory");
+        path = directory / L"payload.bin";
     }
-    ~TemporaryFile() { std::error_code error; std::filesystem::remove(path, error); }
+    ~TemporaryFile() { std::error_code error; std::filesystem::remove_all(directory, error); }
 };
 struct ScopedJob
 {
