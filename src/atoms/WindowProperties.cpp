@@ -6,18 +6,24 @@ void WindowProperties::Set(HWND window, const wchar_t* name, ULONG_PTR value)
 {
     if (!available) return;
     // Encode scalar zero as one. Never store process-local pointers.
-    for (const Entry& entry : entries)
-        if (entry.window == window && entry.name == name)
+    // The atom table resolves the key; the HWND property table resolves its
+    // value. The ownership list is used only to release keys on teardown.
+    const ATOM existing = GlobalFindAtomW(name);
+    if (existing)
+    {
+        const wchar_t* key = MAKEINTATOM(existing);
+        const ULONG_PTR current = reinterpret_cast<ULONG_PTR>(GetPropW(window, key));
+        if (current)
         {
-            if (reinterpret_cast<ULONG_PTR>(GetPropW(window, entry.key->Key())) != value + 1 &&
-                !SetPropW(window, entry.key->Key(), reinterpret_cast<HANDLE>(value + 1)))
+            if (current != value + 1 && !SetPropW(window, key, reinterpret_cast<HANDLE>(value + 1)))
                 throw std::runtime_error("SetProp update");
             return;
         }
+    }
     auto key = std::make_unique<Atom>(Scope::Global, name);
     if (!SetPropW(window, key->Key(), reinterpret_cast<HANDLE>(value + 1)))
         throw std::runtime_error("SetProp");
-    entries.push_back({window, name, std::move(key)});
+    entries.push_back({window, std::move(key)});
 }
 void WindowProperties::Identify(HWND window, const wchar_t* role)
 {

@@ -8,6 +8,11 @@ on:
     paths-ignore:
       - 'screenshots/**'
   workflow_dispatch:
+    inputs:
+      verify-release:
+        description: Validate release dependencies and artifacts without publishing
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -27,7 +32,7 @@ jobs:
         run: |
           ctest --preset release -V | Tee-Object -FilePath test-results.log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          if ($env:GITHUB_EVENT_NAME -eq 'push' -and '${{ contains(github.event.head_commit.message, '[publish-v0.5.0]') }}' -eq 'true') {
+          if ($env:GITHUB_EVENT_NAME -eq 'push' -and '${{ contains(github.event.head_commit.message, '[publish-v0.6.1]') }}' -eq 'true') {
             # Only these four known access-denied experiment skips are permitted.
             $allowed = @('atoms.global', 'atoms.cross_process', 'atoms.termination', 'atoms.protocol')
             $skipped = Select-String -Path test-results.log -Pattern '^\s*\d+/\d+\s+Test\s+#\d+:\s+(\S+)\s+.*\*\*\*Skipped'
@@ -56,47 +61,57 @@ jobs:
             build/windows-x64/Release/AtomInspector.exe
             build/windows-x64/Release/TransferInspector.exe
             build/windows-x64/Release/transferExperiments.exe
+            build/windows-x64/Release/bitsOptimization.exe
             build/windows-x64/Release/transferAdvanced.exe
             build/windows-x64/Release/transferVideo.exe
             build/windows-x64/Release/transferProcesses.exe
             build/windows-x64/Release/bitsIntegration.exe
           if-no-files-found: error
 
-  release-v05:
-    needs: build
+  release-screenshots:
     if: >-
-      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-      contains(github.event.head_commit.message, '[publish-v0.5.0]')
+      inputs.verify-release || (github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      contains(github.event.head_commit.message, '[publish-v0.6.1]'))
+    uses: ./.github/workflows/capture-screenshots.yml
+    with:
+      expected-count: 27
+
+  release-v061:
+    needs: [build, release-screenshots]
+    if: >-
+      inputs.verify-release || (github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      contains(github.event.head_commit.message, '[publish-v0.6.1]'))
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     permissions:
       contents: write
-      actions: read
     steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: AtomDL-windows-x64
+          path: dist
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: AtomDL-screenshots
+          path: release-captured
+      - name: Verify release artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          grep -Fq 'project(AtomDL VERSION 0.6.1 LANGUAGES' CMakeLists.txt
+          test "$(find release-captured -maxdepth 1 -type f -name '*.png' | wc -l)" -eq 27
+          test -f dist/AtomDL.exe
+          test -f dist/AtomInspector.exe
+          test -f dist/TransferInspector.exe
+          (cd release-captured && zip -q ../AtomDL-screenshots.zip ./*.png)
       - name: Publish verified release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[publish-v0.6.1]')
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
-          repo="$GITHUB_REPOSITORY"
-          run_id=""
-          for attempt in {1..30}; do
-            run_id="$(gh run list --repo "$repo" --workflow screenshots.yml --commit "$GITHUB_SHA" --json databaseId --jq '.[0].databaseId // empty')"
-            if [ -n "$run_id" ]; then break; fi
-            sleep 3
-          done
-          test -n "$run_id"
-          status=""
-          for attempt in {1..120}; do
-            status="$(gh run view "$run_id" --repo "$repo" --json status --jq .status)"
-            if [ "$status" = completed ]; then break; fi
-            sleep 5
-          done
-          test "$status" = completed
-          test "$(gh run view "$run_id" --repo "$repo" --json conclusion --jq .conclusion)" = success
-          gh run download "$GITHUB_RUN_ID" --repo "$repo" --name AtomDL-windows-x64 --dir dist
-          gh run download "$run_id" --repo "$repo" --name AtomDL-screenshots --dir screenshots
-          test "$(find screenshots -maxdepth 1 -type f -name '*.png' | wc -l)" -eq 26
-          (cd screenshots && zip -q ../AtomDL-screenshots.zip ./*.png)
-          gh release create v0.5.0 dist/AtomDL.exe dist/AtomInspector.exe AtomDL-screenshots.zip --repo "$repo" --target "$GITHUB_SHA" --title "AtomDL v0.5.0 - Native atoms and inspector" --notes "Native atom identities and read-only Atom Inspector, atom-backed window properties and UI state, component and mailslot endpoint discovery, isolated symbolic atom protocol and native benchmarks. Windows tests and all 26 captures must succeed. Four global-atom experiments (lifecycle, cross-process visibility, termination and symbolic protocol) may be skipped on access denied; these remain unverified, not passing tests. See docs/experiments/atoms.md."
+          gh release create v0.6.1 dist/*.exe AtomDL-screenshots.zip --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "AtomDL v0.6.1 - Native BITS optimization" --notes "Windows regression tests and all 27 screenshots must succeed. Four previously documented global atom access-denied skips are permitted. Includes BITS callback completion, temporary-file delivery, native on-demand reads, and matched transfer benchmarks."

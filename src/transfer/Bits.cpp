@@ -1,5 +1,6 @@
 #include "Transfer.h"
 #include "BitsManager.h"
+#include "BitsFetchSupport.h"
 #include <bits5_0.h>
 #include <bits10_2.h>
 #include <array>
@@ -10,36 +11,16 @@
 
 namespace transfer
 {
-namespace
-{
-struct TemporaryFile
-{
-    std::filesystem::path path;
-    TemporaryFile()
-    {
-        wchar_t directory[MAX_PATH]{}, file[MAX_PATH]{};
-        if (!GetTempPathW(MAX_PATH, directory) || !GetTempFileNameW(directory, L"adl", 0, file))
-            throw std::runtime_error("Create temporary BITS path");
-        path = file;
-        std::filesystem::remove(path);
-    }
-    ~TemporaryFile() { std::error_code error; std::filesystem::remove(path, error); }
-};
-struct ScopedJob
-{
-    Microsoft::WRL::ComPtr<IBackgroundCopyJob> job;
-    bool completed = false;
-    ~ScopedJob() { if (job && !completed) job->Cancel(); }
-};
-}
 Response FetchBits(const Request& request, const Sink& sink, const HeaderSink& headers)
 {
     if (!request.body.empty() && !request.bitsUploadReply) throw std::invalid_argument("BITS download jobs do not accept arbitrary request bodies");
+    if (request.bitsUploadReply && request.bitsDelivery == BitsDelivery::Temporary)
+        throw std::invalid_argument("Temporary delivery applies only to BITS downloads");
     if (request.bitsUploadReply && (request.body.empty() || request.range || request.dynamic))
         throw std::invalid_argument("BITS upload-reply needs a nonempty body and no download options");
     bits::Manager manager;
-    TemporaryFile file;
-    ScopedJob scoped;
+    detail::TemporaryFile file;
+    detail::ScopedJob scoped;
     GUID id{};
     bits::Check(manager.Native()->CreateJob(L"AtomDL fetch", request.bitsUploadReply ? BG_JOB_TYPE_UPLOAD_REPLY : BG_JOB_TYPE_DOWNLOAD, &id, scoped.job.GetAddressOf()), "CreateJob");
     IBackgroundCopyJob* job = scoped.job.Get();
@@ -80,38 +61,42 @@ Response FetchBits(const Request& request, const Sink& sink, const HeaderSink& h
         bits::Check(extended->AddFileWithRanges(request.url.c_str(), file.path.c_str(), 1, &range), "AddFileWithRanges");
     }
     else bits::Check(job->AddFile(request.url.c_str(), file.path.c_str()), "AddFile");
-    bits::Check(job->Resume(), "Resume");
-    const ULONGLONG start = GetTickCount64();
-    for (;;)
-    {
-        BG_JOB_STATE state{};
-        bits::Check(job->GetState(&state), "GetState");
-        if (state == BG_JOB_STATE_TRANSFERRED) break;
-        if (state == BG_JOB_STATE_ERROR)
-        {
-            Microsoft::WRL::ComPtr<IBackgroundCopyError> error;
-            BG_ERROR_CONTEXT context{};
-            HRESULT code{};
-            bits::Check(job->GetError(error.GetAddressOf()), "GetError");
-            bits::Check(error->GetError(&context, &code), "Get native error");
-            throw bits::Error(code, "BITS transfer");
-        }
-        if (request.stop.stop_requested()) throw std::runtime_error("BITS request cancelled");
-        if (GetTickCount64() - start >= request.timeoutMs)
-        {
-            if (state == BG_JOB_STATE_TRANSIENT_ERROR)
-            {
-                Microsoft::WRL::ComPtr<IBackgroundCopyError> error;
-                BG_ERROR_CONTEXT context{};
-                HRESULT code{};
-                if (SUCCEEDED(job->GetError(error.GetAddressOf())) && SUCCEEDED(error->GetError(&context, &code)))
-                    throw bits::Error(code, "BITS transient transfer timeout");
-            }
-            throw std::runtime_error("BITS transfer timed out in state " + std::to_string(state));
-        }
-        Sleep(20);
-    }
     Response response;
+    std::unique_ptr<detail::Subscription> subscription;
+    if (request.bitsCompletion == BitsCompletion::Callback)
+        subscription = std::make_unique<detail::Subscription>(job);
+    detail::Event cancellation(true);
+    const std::stop_callback cancel(request.stop, [&] { SetEvent(cancellation.value); });
+    if (request.stop.stop_requested()) throw std::runtime_error("BITS request cancelled");
+    bits::Check(job->Resume(), "Resume");
+    const ULONGLONG deadline = GetTickCount64() + request.timeoutMs;
+    if (subscription)
+    {
+        // Terminal callbacks do not perform I/O or COM calls. The waiting caller
+        // handles the job and reads data outside the BITS callback thread.
+        const bool notified = detail::WaitChange(*subscription->state, cancellation.value, deadline);
+        BG_JOB_STATE state{};
+        ++response.bitsStateQueries;
+        bits::Check(job->GetState(&state), "GetState after callback");
+        if (!notified || state != BG_JOB_STATE_TRANSFERRED) detail::ThrowJobError(job, state);
+        response.bitsNotifications = subscription->state->terminal.load();
+        subscription.reset();
+    }
+    else
+    {
+        // Historical comparison control, never used by default.
+        for (;;)
+        {
+            BG_JOB_STATE state{};
+            ++response.bitsStateQueries;
+            bits::Check(job->GetState(&state), "GetState");
+            if (state == BG_JOB_STATE_TRANSFERRED) break;
+            if (state == BG_JOB_STATE_ERROR || GetTickCount64() >= deadline)
+                detail::ThrowJobError(job, state);
+            if (WaitForSingleObject(cancellation.value, 20) == WAIT_OBJECT_0)
+                throw std::runtime_error("BITS request cancelled");
+        }
+    }
     if (request.bitsUploadReply)
     {
         Microsoft::WRL::ComPtr<IBackgroundCopyJob2> extended;
@@ -152,29 +137,35 @@ Response FetchBits(const Request& request, const Sink& sink, const HeaderSink& h
             if (line >> protocol >> status && protocol.starts_with(L"HTTP/")) response.status = status;
         }
     }
-    if (job->Complete() != S_OK) throw std::runtime_error("BITS could not finalize file");
-    scoped.completed = true;
-    response.contentLength = std::filesystem::file_size(file.path);
-    if (headers) headers(response);
-    std::ifstream input(file.path, std::ios::binary);
-    if (!input) throw std::runtime_error("Read BITS response");
-    // AddFileWithRanges writes the selected ranges contiguously in the local file.
-    if (request.range && std::filesystem::file_size(file.path) != request.range->length)
-        throw std::runtime_error("Unexpected BITS range file length");
-    std::array<char, 65536> buffer{};
-    for (;;)
+    const bool temporary = request.bitsDelivery == BitsDelivery::Temporary;
+    std::filesystem::path source = file.path;
+    if (temporary)
+        source = detail::TemporaryName(entry.Get());
+    else
     {
-        const std::uint64_t remaining = request.range ? request.range->length - response.bytes : buffer.size();
-        if (!remaining) break;
-        input.read(buffer.data(), static_cast<std::streamsize>((std::min)(remaining, static_cast<std::uint64_t>(buffer.size()))));
-        const std::size_t count = static_cast<std::size_t>(input.gcount());
-        if (!count) break;
-        response.bytes += count;
-        if (sink) sink(std::span<const char>(buffer.data(), count));
-        else response.body.insert(response.body.end(), buffer.data(), buffer.data() + count);
+        if (job->Complete() != S_OK) throw std::runtime_error("BITS could not finalize file");
+        scoped.completed = true;
     }
-    if (input.bad() || (request.range && response.bytes != request.range->length))
-        throw std::runtime_error("Incomplete BITS response");
+    // Use the same read path for both modes. The temporary path remains owned
+    // by BITS until the caller finishes reading and cancels the ephemeral job.
+    {
+        detail::ReadHandle input(source);
+        response.contentLength = input.Size();
+        if (request.range && *response.contentLength != request.range->length)
+            throw std::runtime_error("Unexpected BITS range file length");
+        if (headers) headers(response);
+        input.Read(0, *response.contentLength, [&](std::span<const char> chunk) {
+            if (request.stop.stop_requested()) throw std::runtime_error("BITS request cancelled");
+            response.bytes += chunk.size();
+            if (sink) sink(chunk);
+            else response.body.insert(response.body.end(), chunk.begin(), chunk.end());
+        });
+    }
+    if (temporary)
+    {
+        bits::Check(job->Cancel(), "Release temporary BITS download");
+        scoped.completed = true;
+    }
     return response;
 }
 }
