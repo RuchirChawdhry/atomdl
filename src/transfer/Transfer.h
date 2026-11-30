@@ -20,6 +20,8 @@ struct Request
     std::wstring headers;
     std::vector<char> body;
     std::optional<Range> range;
+    std::optional<unsigned> enabledProtocols;
+    bool requireProtocol = false;
     bool allowFullResponse = false;
     bool asynchronous = true;
     bool reuseSession = true;

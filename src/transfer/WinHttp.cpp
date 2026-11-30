@@ -146,6 +146,16 @@ Response FetchWinHttp(const Request& request, const Sink& sink, const HeaderSink
     const InternetHandle connection(WinHttpConnect(session, host.c_str(), url.nPort, 0));
     const RequestHandle handle(WinHttpOpenRequest(connection, request.method.c_str(), path.c_str(), nullptr,
         WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, url.nScheme == INTERNET_SCHEME_HTTPS ? WINHTTP_FLAG_SECURE : 0), request.asynchronous);
+    if (request.enabledProtocols)
+    {
+        DWORD protocols = *request.enabledProtocols;
+        Check(WinHttpSetOption(handle, WINHTTP_OPTION_ENABLE_HTTP_PROTOCOL, &protocols, sizeof(protocols)), "Enable HTTP protocol");
+        if (request.requireProtocol && protocols)
+        {
+            BOOL required = TRUE;
+            Check(WinHttpSetOption(handle, WINHTTP_OPTION_HTTP_PROTOCOL_REQUIRED, &required, sizeof(required)), "Require HTTP protocol");
+        }
+    }
     const int timeout = static_cast<int>(request.timeoutMs);
     Check(WinHttpSetTimeouts(handle, timeout, timeout, timeout, timeout), "WinHttpSetTimeouts");
     Event cancellation(true);

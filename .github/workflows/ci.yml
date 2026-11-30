@@ -15,7 +15,7 @@ permissions:
 jobs:
   build:
     runs-on: windows-2022
-    timeout-minutes: 15
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v7.0.1
       - name: Configure
