@@ -92,8 +92,16 @@ int wmain(int argc, wchar_t** argv)
         const auto frame = observer.WaitFrame(pid, app.Handle());
         const auto all = atoms::Discover();
         unsigned count = 0;
-        for (const auto& item : all) if (item.process == pid) ++count;
-        Require(count == 9, "Nine semantic windows");
+        bool menuBarFound = false;
+        for (const auto& item : all)
+        {
+            if (item.process != pid) continue;
+            ++count;
+            if (item.role == L"AtomDL.MenuBar")
+                menuBarFound = true;
+        }
+        Require(count == 10, "Ten semantic windows");
+        Require(menuBarFound, "Themed menu bar semantic identity");
         Require(atoms::Read(frame.window, L"AtomDL.ProcessId") == pid, "Published PID");
         Require(atoms::Read(frame.window, L"AtomDL.SchemaVersion") == 4, "Schema");
         Require(frame.role == L"AtomDL.MainFrame", "Semantic main frame");
