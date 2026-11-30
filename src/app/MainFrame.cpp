@@ -11,6 +11,7 @@
 #include "../ui/DownloadDestination.h"
 #include "../../resources/resource.h"
 #include <algorithm>
+#include <cstring>
 #include <uxtheme.h>
 #include <shellapi.h>
 #include <shlobj.h>
@@ -48,13 +49,21 @@ END_MESSAGE_MAP()
 
 bool MainFrame::CreateControls(bool demonstration)
 {
+    const auto failed = [](const char* stage)
+    {
+        const HANDLE output = GetStdHandle(STD_ERROR_HANDLE);
+        DWORD written = 0;
+        WriteFile(output, stage, static_cast<DWORD>(strlen(stage)), &written, nullptr);
+        WriteFile(output, "\n", 1, &written, nullptr);
+        return false;
+    };
     HMENU menu = ::LoadMenuW(AfxGetResourceHandle(), MAKEINTRESOURCEW(IDR_MAINMENU));
     if (menu == nullptr || !::SetMenu(GetSafeHwnd(), menu))
-        return false;
+        return failed("Load frame menu");
     // CMFCMenuBar attaches to CFrameWndEx and imports the frame menu.
     // MFC removes the unthemed HMENU from the nonclient area itself.
-    if (!menuBar.Create(this, WS_CHILD | WS_VISIBLE | CBRS_TOP | CBRS_SIZE_DYNAMIC, ID_BAR_MENU))
-        return false;
+    if (!menuBar.Create(this, WS_CHILD | WS_VISIBLE | CBRS_TOP | CBRS_SIZE_DYNAMIC, AFX_IDW_MENUBAR))
+        return failed("Create CMFCMenuBar");
     menuBar.SetDefaultMenuResId(IDR_MAINMENU);
     menuBar.SetRecentlyUsedMenus(FALSE);
     menuBar.SetPaneStyle(menuBar.GetPaneStyle() | CBRS_SIZE_DYNAMIC);
@@ -62,24 +71,24 @@ bool MainFrame::CreateControls(bool demonstration)
     CMFCPopupMenu::SetForceMenuFocus(FALSE);
     LoadAccelTable(MAKEINTRESOURCE(IDR_SHORTCUTS));
     if (!downloadToolbar.CreateBar(this))
-        return false;
+        return failed("Create download toolbar");
     if (!viewToolbar.CreateBar(this))
-        return false;
+        return failed("Create view toolbar");
     if (!statusBar.CreateBar(this))
-        return false;
+        return failed("Create status bar");
     EnableDocking(CBRS_ALIGN_TOP);
     DockPane(&menuBar);
     DockPane(&downloadToolbar);
     DockPane(&viewToolbar);
     if (!categoryCaption.Create(L"Categories", WS_CHILD | WS_VISIBLE | SS_LEFT | SS_CENTERIMAGE,
                                 CRect(0, 0, 0, 0), this, IDC_CATEGORY_CAPTION))
-        return false;
+        return failed("Create category caption");
     if (!categories.CreateTree(this))
-        return false;
+        return failed("Create category tree");
     if (!divider.CreateDivider(this))
-        return false;
+        return failed("Create divider");
     if (!downloads.CreateTable(this))
-        return false;
+        return failed("Create download table");
 
     nativeProperties.Identify(GetSafeHwnd(), L"AtomDL.MainFrame");
     nativeProperties.Identify(menuBar.GetSafeHwnd(), L"AtomDL.MenuBar");
