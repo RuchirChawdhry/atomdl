@@ -67,3 +67,7 @@ ctest --preset release -V -R '^bitsopt\.'
 ```
 
 The Transfer Engine Inspector exposes the eight optimization tests as additional rows. Its CSV and JSON exports include round, first-byte timing, callback and state query counts, and p95 latency when the workload provides them. The native BITS progress value is payload bytes reported by BITS, not wire-level network traffic.
+
+## Mailslot dispatch comparison
+
+Repeat 1 KiB latency, 8 MiB throughput and 1,000 distinct 128-byte requests with callback/finalized BITS, callback/temporary BITS and WinHTTP. Compare direct worker invocation with a binary command/completion pair through the existing local DatagramMailbox. Each client has its own worker lane, preserving concurrency. Payloads remain in the fetch worker and are checked byte-for-byte; only the 4-byte request ID and 16-byte completion record cross mailslots. The comparison includes dispatch, handle creation by ipc::Send, extra worker thread scheduling and completion delivery. It does not measure GUI rendering, ESENT commits or cross-process transport. Three matched rounds for latency and throughput; one for bulk. Startup and shutdown are included in aggregate elapsed time but not per-request latency.

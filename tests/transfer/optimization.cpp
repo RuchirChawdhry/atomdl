@@ -11,6 +11,10 @@
 #include <algorithm>
 #include <string_view>
 #include <cmath>
+#include <cstring>
+#include <type_traits>
+#include <thread>
+#include "../../src/ipc/DatagramMailbox.h"
 
 using Clock=std::chrono::steady_clock;
 using transfer::Engine;
@@ -177,6 +181,124 @@ void Cancellation()
     Require(result=="BITS request cancelled","Native event cancellation");
     std::cout<<"callback_cancellation=passed elapsed_ms="<<Ms(start)<<'\n';
 }
+
+namespace
+{
+struct MailCommand { std::uint32_t sequence; };
+struct MailResult { std::uint64_t bytes; std::uint32_t sequence; std::uint32_t ok; };
+static_assert(sizeof(MailCommand)==4 && sizeof(MailResult)==16);
+template<class T> void SendMessage(const std::wstring& slot,const T& value)
+{
+    static_assert(std::is_trivially_copyable_v<T>);
+    ipc::Send(slot.c_str(),std::as_bytes(std::span{&value,1}));
+}
+template<class T> T ReceiveMessage(ipc::DatagramMailbox& mailbox)
+{
+    static_assert(std::is_trivially_copyable_v<T>);
+    Require(WaitForSingleObject(mailbox.Event(),60000)==WAIT_OBJECT_0,"Mailslot receive deadline");
+    auto bytes=mailbox.Take();
+    mailbox.Arm();
+    Require(bytes.size()==sizeof(T),"Mailslot message size");
+    T result{};
+    std::memcpy(&result,bytes.data(),sizeof(result));
+    return result;
+}
+MailResult FetchMessage(const Profile& profile,const transfer::Request& request,HttpServer& server,std::uint32_t sequence)
+{
+    auto current=request;
+    current.url+=L"?resource="+std::to_wstring(sequence);
+    const auto response=transfer::Fetch(profile.engine,current);
+    Require(response.body==server.Payload() && response.bytes==response.body.size(),"Mailslot benchmark exact bytes");
+    return {response.bytes,sequence,1};
+}
+void MeasureMessaging(const char* workload,const Profile& profile,HttpServer& server,
+    unsigned count,unsigned concurrency,unsigned round,bool routed)
+{
+    auto request=Request(server);
+    request.bitsCompletion=profile.completion;
+    request.bitsDelivery=profile.delivery;
+    std::vector<double> times(count);
+    std::vector<std::future<void>> clients;
+    std::atomic<unsigned> next{0};
+    std::atomic<std::uint64_t> total{0};
+    const auto cpu=Cpu();
+    const auto began=Clock::now();
+    for(unsigned worker=0;worker<concurrency;++worker)
+        clients.push_back(std::async(std::launch::async,[&,worker]{
+            const std::wstring prefix=LR"(\\.\mailslot\AtomDL\Benchmark-)" +
+                std::to_wstring(GetCurrentProcessId())+L"-"+std::to_wstring(worker);
+            const auto commands=prefix+L"-commands",results=prefix+L"-results";
+            ipc::DatagramMailbox commandBox,resultBox;
+            std::future<void> receiver;
+            if(routed)
+            {
+                commandBox.Open(commands.c_str());
+                resultBox.Open(results.c_str());
+                receiver=std::async(std::launch::async,[&]{
+                    for(;;)
+                    {
+                        auto command=ReceiveMessage<MailCommand>(commandBox);
+                        if(command.sequence==UINT32_MAX)return;
+                        MailResult result{0,command.sequence,0};
+                        try{result=FetchMessage(profile,request,server,command.sequence);}
+                        catch(const std::exception& error){std::cerr<<"Fetch worker: "<<error.what()<<'\n';}
+                        SendMessage(results,result);
+                    }
+                });
+            }
+            try
+            {
+                for(;;)
+                {
+                    const unsigned index=next++;
+                    if(index>=count)break;
+                    const auto start=Clock::now();
+                    MailResult result{};
+                    if(routed)
+                    {
+                        SendMessage(commands,MailCommand{index});
+                        result=ReceiveMessage<MailResult>(resultBox);
+                    }
+                    else result=FetchMessage(profile,request,server,index);
+                    times[index]=Ms(start);
+                    Require(result.ok==1 && result.sequence==index && result.bytes==server.Payload().size(),"Matching completion");
+                    total+=result.bytes;
+                }
+            }
+            catch(...)
+            {
+                if(routed){SendMessage(commands,MailCommand{UINT32_MAX});receiver.get();}
+                throw;
+            }
+            if(routed){SendMessage(commands,MailCommand{UINT32_MAX});receiver.get();}
+        }));
+    for(auto& client:clients)client.get();
+    const double elapsed=Ms(began);
+    std::sort(times.begin(),times.end());
+    const auto percentile=[&](unsigned p){return times[(times.size()*p+99)/100-1];};
+    const auto bytes=total.load();
+    std::cout<<std::setprecision(9)<<"{\"experiment\":\""<<workload<<"\",\"engine\":\""<<profile.name
+        <<"\",\"transport\":\""<<(routed?"mailslot":"direct")<<"\",\"round\":"<<round
+        <<",\"requests\":"<<count<<",\"concurrency\":"<<concurrency<<",\"elapsed_ms\":"<<elapsed
+        <<",\"median_ms\":"<<percentile(50)<<",\"p95_ms\":"<<percentile(95)<<",\"p99_ms\":"<<percentile(99)
+        <<",\"bytes\":"<<bytes<<",\"throughput_mib_s\":"<<bytes/1048576.0/(elapsed/1000.0)
+        <<",\"client_fixture_cpu_ms\":"<<(Cpu()-cpu)/10000.0
+        <<",\"request_datagram_bytes\":"<<(routed?sizeof(MailCommand):0)
+        <<",\"completion_datagram_bytes\":"<<(routed?sizeof(MailResult):0)<<"}\n";
+}
+void MessagingBenchmark(const char* workload,std::size_t size,unsigned count,unsigned concurrency,unsigned rounds)
+{
+    for(unsigned round=0;round<rounds;++round)
+        for(unsigned p:{1U,2U,4U})
+            for(unsigned order=0;order<2;++order)
+            {
+                const bool routed=(round+order)%2!=0;
+                HttpServer server(size);
+                MeasureMessaging(workload,profiles[p],server,count,concurrency,round+1,routed);
+            }
+}
+}
+
 int main(int argc,char** argv)
 {
     try
@@ -205,6 +327,9 @@ int main(int argc,char** argv)
         else if(mode=="latency")Benchmark("O04_1KiB",1024,30,1,3);
         else if(mode=="bulk")Benchmark("O05_1000_resources",128,1000,16,1);
         else if(mode=="throughput")Benchmark("O06_8MiB",8*1024*1024,5,1,3);
+        else if(mode=="ipc-latency")MessagingBenchmark("IPC_1KiB",1024,30,1,3);
+        else if(mode=="ipc-throughput")MessagingBenchmark("IPC_8MiB",8*1024*1024,5,1,3);
+        else if(mode=="ipc-bulk")MessagingBenchmark("IPC_1000_resources",128,1000,16,1);
         else throw std::invalid_argument("Unknown optimization experiment");
         return 0;
     }
