@@ -12,17 +12,23 @@
 #include <deque>
 #include <algorithm>
 #include <cstring>
+#include <array>
+#include <string_view>
+#include <cmath>
 
 namespace
 {
-HWND window, list, summary, output, run, all, refresh, copy, save;
+HWND window, list, summary, output, results, run, all, refresh, copy, save, csv, chartBits, chartWinHttp, labelBits, labelWinHttp;
 HFONT font;
 HANDLE child=nullptr;
 std::filesystem::path executableDir, logPath;
 std::deque<unsigned> queue;
 std::wstring history;
 unsigned active=0;
-constexpr int Run=101, All=102, Refresh=103, Copy=104, Save=105;
+constexpr int Run=101, All=102, Refresh=103, Copy=104, Save=105, Csv=106;
+using ResultRow = std::array<std::wstring, 9>;
+std::vector<ResultRow> rows;
+const wchar_t* columns[]={L"Experiment",L"Engine",L"Requests",L"Elapsed ms",L"Median ms",L"MiB/s",L"Start ms",L"End ms",L"Bytes"};
 const wchar_t* names[]={
     L"1 KiB JSON",L"100 HTML pages",L"Changing REST responses",L"Authentication",
     L"Webpage resources",L"1,000 thumbnails",L"AVI timestamp seeking",L"Remote ZIP directory",
@@ -48,10 +54,10 @@ std::string Utf8(const std::wstring& value)
     WideCharToMultiByte(CP_UTF8,0,value.data(),static_cast<int>(value.size()),result.data(),length,nullptr,nullptr);
     return result;
 }
-std::wstring Json()
+std::wstring QuoteJson(std::wstring_view value)
 {
-    std::wstring result=L"{\"format\":\"atomdl-experiment-log-v1\",\"log\":\"";
-    for(wchar_t c:history)
+    std::wstring result=L"\"";
+    for(wchar_t c:value)
     {
         switch(c)
         {
@@ -63,7 +69,23 @@ std::wstring Json()
         default:if(c>=32)result+=c;break;
         }
     }
-    return result+L"\"}";
+    return result+L"\"";
+}
+std::wstring Json()
+{
+    std::wstring result=L"{\"format\":\"atomdl-experiment-log-v2\",\"log\":"+QuoteJson(history)+L",\"measurements\":[";
+    for(const auto& row:rows)
+    {
+        if(result.back()!=L'[')result+=L',';
+        result+=L'{';
+        for(unsigned i=0;i<row.size();++i)
+        {
+            if(i)result+=L',';
+            result+=QuoteJson(columns[i])+L":"+QuoteJson(row[i]);
+        }
+        result+=L'}';
+    }
+    return result+L"]}";
 }
 void SetHistory()
 {
@@ -144,12 +166,68 @@ void StartNext()
     if(!created){history+=L"Failed to launch workload.\r\n";SetHistory();State(active,L"Failed");StartNext();return;}
     CloseHandle(process.hThread);child=process.hProcess;
 }
+std::wstring Field(std::wstring_view line,std::wstring_view key)
+{
+    const std::wstring needle=L"\""+std::wstring(key)+L"\":";
+    auto start=line.find(needle);
+    if(start==std::wstring_view::npos)return {};
+    start+=needle.size();
+    if(start>=line.size())return {};
+    if(line[start]==L'"')
+    {
+        ++start;
+        const auto end=line.find(L'"',start);
+        return std::wstring(line.substr(start,end-start));
+    }
+    const auto end=line.find_first_of(L",}",start);
+    return std::wstring(line.substr(start,end-start));
+}
+void Chart(const ResultRow& recent)
+{
+    if(recent[1]!=L"winhttp" && recent[1]!=L"bits")return;
+    double bits=0,winhttp=0;
+    for(auto iter=rows.rbegin();iter!=rows.rend();++iter)
+    {
+        if((*iter)[0]!=recent[0])continue;
+        try
+        {
+            if((*iter)[1]==L"bits" && !bits)bits=std::stod((*iter)[3]);
+            if((*iter)[1]==L"winhttp" && !winhttp)winhttp=std::stod((*iter)[3]);
+        }
+        catch(const std::exception&){}
+        if(bits && winhttp)break;
+    }
+    if(bits<=0 || winhttp<=0)return;
+    const double maximum=(std::max)(bits,winhttp);
+    SendMessageW(chartBits,PBM_SETPOS,static_cast<WPARAM>(bits/maximum*1000),0);
+    SendMessageW(chartWinHttp,PBM_SETPOS,static_cast<WPARAM>(winhttp/maximum*1000),0);
+    SetWindowTextW(labelBits,(recent[0]+L" BITS "+std::to_wstring(bits).substr(0,std::to_wstring(bits).find(L'.')+3)+L" ms").c_str());
+    SetWindowTextW(labelWinHttp,(recent[0]+L" WinHTTP "+std::to_wstring(winhttp).substr(0,std::to_wstring(winhttp).find(L'.')+3)+L" ms").c_str());
+}
+void RecordMeasurements(const std::wstring& raw)
+{
+    std::wistringstream lines(raw);
+    std::wstring line;
+    while(std::getline(lines,line))
+    {
+        if(!line.starts_with(L"{\"experiment\":"))continue;
+        ResultRow row;
+        const wchar_t* keys[]={L"experiment",L"engine",L"requests",L"elapsed_ms",L"median_ms",L"throughput_mib_s",L"start_ms",L"end_ms",L"bytes"};
+        for(unsigned n=0;n<row.size();++n)row[n]=Field(line,keys[n]);
+        LVITEMW item{};item.mask=LVIF_TEXT;item.iItem=static_cast<int>(rows.size());item.pszText=row[0].data();
+        const int index=ListView_InsertItem(results,&item);
+        for(unsigned n=1;n<row.size();++n)ListView_SetItemText(results,index,n,row[n].data());
+        rows.push_back(row);
+        Chart(row);
+    }
+}
 void Finished()
 {
     DWORD code=1;GetExitCodeProcess(child,&code);CloseHandle(child);child=nullptr;
     std::ifstream file(logPath,std::ios::binary);
     std::string bytes((std::istreambuf_iterator<char>(file)),{});
     const std::wstring raw=Widen(bytes);
+    RecordMeasurements(raw);
     for(wchar_t c:raw){if(c==L'\n' && (history.empty() || history.back()!=L'\r'))history+=L'\r';history+=c;}
     history+=L"\r\nExit code: "+std::to_wstring(code)+L"\r\n";
     State(active,code==0?L"Completed":L"Failed");SetHistory();StartNext();
@@ -167,13 +245,23 @@ void CopyJson()
     if(!SetClipboardData(CF_UNICODETEXT,memory))GlobalFree(memory);
     CloseClipboard();
 }
-void Export()
+void Export(bool asCsv=false)
 {
-    wchar_t path[MAX_PATH]=L"atomdl-experiments.json";
+    wchar_t path[MAX_PATH]{};
+    wcscpy_s(path,asCsv?L"atomdl-experiments.csv":L"atomdl-experiments.json");
     OPENFILENAMEW dialog{};dialog.lStructSize=sizeof(dialog);dialog.hwndOwner=window;
-    dialog.lpstrFilter=L"JSON files\0*.json\0All files\0*.*\0";dialog.lpstrFile=path;dialog.nMaxFile=MAX_PATH;
-    dialog.lpstrDefExt=L"json";dialog.Flags=OFN_OVERWRITEPROMPT|OFN_PATHMUSTEXIST;
-    if(GetSaveFileNameW(&dialog)){std::ofstream file(std::filesystem::path(path),std::ios::binary);file<<Utf8(Json());}
+    dialog.lpstrFilter=asCsv?L"CSV files\0*.csv\0All files\0*.*\0":L"JSON files\0*.json\0All files\0*.*\0";dialog.lpstrFile=path;dialog.nMaxFile=MAX_PATH;
+    dialog.lpstrDefExt=asCsv?L"csv":L"json";dialog.Flags=OFN_OVERWRITEPROMPT|OFN_PATHMUSTEXIST;
+    if(GetSaveFileNameW(&dialog))
+    {
+        std::ofstream file(std::filesystem::path(path),std::ios::binary);
+        if(!asCsv){file<<Utf8(Json());return;}
+        const auto field=[&file](std::wstring_view value){
+            file<<'"';for(char c:Utf8(std::wstring(value))){if(c=='"')file<<'"';file<<c;}file<<'"';
+        };
+        for(unsigned n=0;n<_countof(columns);++n){if(n)file<<',';field(columns[n]);}file<<"\r\n";
+        for(const auto& row:rows){for(unsigned n=0;n<row.size();++n){if(n)file<<',';field(row[n]);}file<<"\r\n";}
+    }
 }
 LRESULT CALLBACK Proc(HWND hwnd,UINT message,WPARAM w,LPARAM l)
 {
@@ -193,6 +281,7 @@ LRESULT CALLBACK Proc(HWND hwnd,UINT message,WPARAM w,LPARAM l)
         all=control(L"BUTTON",L"Run all",WS_TABSTOP,All);
         copy=control(L"BUTTON",L"Copy JSON",WS_TABSTOP,Copy);
         save=control(L"BUTTON",L"Export JSON",WS_TABSTOP,Save);
+        csv=control(L"BUTTON",L"Export CSV",WS_TABSTOP,Csv);
         summary=control(L"EDIT",L"",WS_BORDER|ES_MULTILINE|ES_READONLY|WS_VSCROLL,0);
         list=control(WC_LISTVIEWW,L"",WS_BORDER|LVS_REPORT|LVS_SINGLESEL|LVS_SHOWSELALWAYS|WS_TABSTOP,0);
         ListView_SetExtendedListViewStyle(list,LVS_EX_FULLROWSELECT|LVS_EX_DOUBLEBUFFER);
@@ -204,6 +293,18 @@ LRESULT CALLBACK Proc(HWND hwnd,UINT message,WPARAM w,LPARAM l)
             std::wstring id=Id(i);LVITEMW item{};item.mask=LVIF_TEXT;item.iItem=i;item.pszText=id.data();ListView_InsertItem(list,&item);
             ListView_SetItemText(list,i,1,const_cast<wchar_t*>(names[i]));State(i,L"Not run");
         }
+        labelBits=control(L"STATIC",L"BITS elapsed time",SS_LEFT,0);
+        labelWinHttp=control(L"STATIC",L"WinHTTP elapsed time",SS_LEFT,0);
+        chartBits=control(PROGRESS_CLASSW,L"",PBS_SMOOTH,0);
+        chartWinHttp=control(PROGRESS_CLASSW,L"",PBS_SMOOTH,0);
+        SendMessageW(chartBits,PBM_SETRANGE32,0,1000);SendMessageW(chartWinHttp,PBM_SETRANGE32,0,1000);
+        results=control(WC_LISTVIEWW,L"",WS_BORDER|LVS_REPORT|LVS_SINGLESEL|WS_TABSTOP,0);
+        ListView_SetExtendedListViewStyle(results,LVS_EX_FULLROWSELECT|LVS_EX_DOUBLEBUFFER);
+        for(unsigned n=0;n<_countof(columns);++n)
+        {
+            LVCOLUMNW column{};column.mask=LVCF_TEXT|LVCF_WIDTH;column.pszText=const_cast<wchar_t*>(columns[n]);column.cx=n==0?115:82;
+            ListView_InsertColumn(results,n,&column);
+        }
         output=control(L"EDIT",L"",WS_BORDER|ES_MULTILINE|ES_READONLY|ES_AUTOVSCROLL|WS_VSCROLL|WS_HSCROLL|ES_AUTOHSCROLL,0);
         SendMessageW(output,EM_SETLIMITTEXT,0x7fffffff,0);
         history=L"Run an experiment to collect actual results. No measurements loaded.";
@@ -212,15 +313,21 @@ LRESULT CALLBACK Proc(HWND hwnd,UINT message,WPARAM w,LPARAM l)
     case WM_SIZE:
     {
         int width=LOWORD(l),height=HIWORD(l);
-        HWND buttons[]={refresh,run,all,copy,save};for(int i=0;i<5;++i)MoveWindow(buttons[i],8+i*120,8,112,28,TRUE);
+        HWND buttons[]={refresh,run,all,copy,save,csv};for(int i=0;i<6;++i)MoveWindow(buttons[i],8+i*120,8,112,28,TRUE);
         MoveWindow(summary,8,44,(std::max)(0,width-16),105,TRUE);
         MoveWindow(list,8,157,365,(std::max)(0,height-165),TRUE);
-        MoveWindow(output,381,157,(std::max)(0,width-389),(std::max)(0,height-165),TRUE);return 0;
+        const int right=(std::max)(0,width-389);
+        MoveWindow(labelBits,381,157,190,18,TRUE);MoveWindow(chartBits,575,157,(std::max)(0,right-194),16,TRUE);
+        MoveWindow(labelWinHttp,381,178,190,18,TRUE);MoveWindow(chartWinHttp,575,178,(std::max)(0,right-194),16,TRUE);
+        const int tableHeight=(std::max)(90,(height-207)/2);
+        MoveWindow(results,381,201,right,tableHeight,TRUE);
+        MoveWindow(output,381,207+tableHeight,right,(std::max)(0,height-215-tableHeight),TRUE);return 0;
     }
     case WM_COMMAND:
         if(LOWORD(w)==Refresh)RefreshState();
         if(LOWORD(w)==Copy)CopyJson();
         if(LOWORD(w)==Save)Export();
+        if(LOWORD(w)==Csv)Export(true);
         if(!child && (LOWORD(w)==Run || LOWORD(w)==All))
         {
             if(LOWORD(w)==All)for(unsigned i=0;i<_countof(names);++i)queue.push_back(i);
@@ -242,7 +349,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR,int show)
     GetModuleFileNameW(nullptr,path,MAX_PATH);executableDir=std::filesystem::path(path).parent_path();
     if(!GetTempPathW(MAX_PATH,temp)||!GetTempFileNameW(temp,L"adl",0,log))return 1;
     logPath=log;
-    INITCOMMONCONTROLSEX controls{sizeof(controls),ICC_LISTVIEW_CLASSES};InitCommonControlsEx(&controls);
+    INITCOMMONCONTROLSEX controls{sizeof(controls),ICC_LISTVIEW_CLASSES|ICC_PROGRESS_CLASS};InitCommonControlsEx(&controls);
     WNDCLASSW type{};type.lpfnWndProc=Proc;type.hInstance=instance;type.lpszClassName=L"AtomDL.TransferInspector";
     type.hCursor=LoadCursorW(nullptr,IDC_ARROW);type.hbrBackground=reinterpret_cast<HBRUSH>(COLOR_BTNFACE+1);
     if(!RegisterClassW(&type))return 1;

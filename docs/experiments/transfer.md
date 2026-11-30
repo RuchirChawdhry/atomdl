@@ -65,7 +65,7 @@ ctest --preset release -V -R '^(transfer\.|bits\.persistence)'
 
 In Add URL, choose WinHTTP and enter 1–16 segments and a bandwidth cap in KiB/s (0 is unlimited). The catalog stores these fields in schema v4. Segmented transfers require a known content length, strong ETag and range support. Every part must match the representation and exact Content-Range. The file is finalized only after all segments complete. Interrupted segmented files restart; sequential transfers retain validated range checkpoints. Pacing limits application delivery/read rate, not a system-wide network QoS guarantee.
 
-Choose Tools > Transfer Engine Inspector. It discovers visible catalog counts through atom-backed properties, enumerates the user's native BITS jobs, and runs actual workload executables. Copy JSON and Export JSON preserve the raw output and exit codes. The experiment executables are built when BUILD_TESTING is enabled and must be placed beside TransferInspector.exe. No benchmark data is preloaded.
+Choose Tools > Transfer Engine Inspector. It discovers visible catalog counts through atom-backed properties, enumerates the user's native BITS jobs, and runs actual workload executables. Copy JSON and Export JSON preserve the raw output, exit codes and parsed measurement rows. Export CSV writes comparable measurements. Native progress bars show relative elapsed time for paired results, and E05 reports resource start and end offsets. The experiment executables are built when BUILD_TESTING is enabled and must be placed beside TransferInspector.exe. No benchmark data is preloaded.
 
 ## Reproduce
 
