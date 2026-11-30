@@ -14,31 +14,19 @@
 
 namespace
 {
-bool SendProgress(const wchar_t* name, std::uint32_t value)
-{
-    HANDLE sender = CreateFileW(name, GENERIC_WRITE, FILE_SHARE_READ,
-                                nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (sender == INVALID_HANDLE_VALUE)
-        return false;
-    DWORD bytes = 0;
-    const BOOL result = WriteFile(sender, &value, sizeof(value), &bytes, nullptr);
-    CloseHandle(sender);
-    return result && bytes == sizeof(value);
-}
-
 bool TestProgress(MainFrame& frame)
 {
     const std::wstring name = LR"(\\.\mailslot\AtomDL\UI-Test-)" +
         std::to_wstring(GetCurrentProcessId());
     UiMailbox mailbox;
-    if (!mailbox.Open(name.c_str()) || !SendProgress(name.c_str(), 63))
+    if (!mailbox.Open(name.c_str()))
         return false;
+    const ipc::DatagramSender sender(name.c_str());
+    const std::uint32_t expected = 63;
+    sender.Write(std::as_bytes(std::span{&expected, 1}));
     if (WaitForSingleObject(mailbox.Event(), 2000) != WAIT_OBJECT_0)
         return false;
-    std::uint32_t value = 0;
-    if (!mailbox.Take(value))
-        return false;
-    frame.ApplyProgress(value);
+    frame.ApplyProgress(mailbox.Take());
     return frame.HasProgress(63);
 }
 }
@@ -191,9 +179,9 @@ public:
                 // Test-only delay: let the UI enter its blocking wait.
                 std::this_thread::sleep_for(std::chrono::milliseconds(50));
                 PostMessageW(window, WM_NULL, 0, 0);
+                const ipc::DatagramSender sender(slotName.c_str());
                 for (const std::uint32_t value : expected)
-                    if (!SendProgress(slotName.c_str(), value))
-                        return;
+                    sender.Write(std::as_bytes(std::span{&value, 1}));
             });
         }
 
@@ -218,34 +206,23 @@ public:
 
             if (ready == WAIT_OBJECT_0 && m_pMainWnd != nullptr)
             {
-                std::uint32_t value = 0;
+                const std::uint32_t value = mailbox.Take();
                 MainFrame* frame = static_cast<MainFrame*>(m_pMainWnd);
-                if (!mailbox.Take(value))
+                if (!worker)
+                    frame->ApplyProgress(value);
+                if (loopTest)
                 {
-                    exitCode = 1;
-                    frame->DestroyWindow();
-                }
-                else
-                {
-                    if (!worker)
-                        frame->ApplyProgress(value);
-                    if (loopTest)
-                    {
-                        if (received >= expected.size() ||
-                            value != expected[received] || !frame->HasProgress(value))
-                        {
-                            exitCode = 1;
-                            frame->DestroyWindow();
-                        }
-                        else
-                            ++received;
-                    }
-                    if (m_pMainWnd != nullptr && !mailbox.Arm())
+                    if (received >= expected.size() ||
+                        value != expected[received] || !frame->HasProgress(value))
                     {
                         exitCode = 1;
                         frame->DestroyWindow();
                     }
+                    else
+                        ++received;
                 }
+                if (m_pMainWnd != nullptr)
+                    mailbox.Arm();
             }
             else if (worker && ready == WAIT_OBJECT_0 + 1 && m_pMainWnd != nullptr)
             {
