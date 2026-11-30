@@ -17,3 +17,10 @@ add_subdirectory(bits)
 add_subdirectory(atoms)
 
 add_subdirectory(transfer)
+
+add_executable(mailslotCompletion mailslotCompletion.cpp)
+target_compile_options(mailslotCompletion PRIVATE /W4 /permissive- /utf-8)
+add_test(NAME mailslot.completion.small COMMAND mailslotCompletion 10000 4)
+add_test(NAME mailslot.completion.medium COMMAND mailslotCompletion 10000 256)
+add_test(NAME mailslot.completion.stress COMMAND mailslotCompletion 100000 4)
+set_tests_properties(mailslot.completion.small mailslot.completion.medium mailslot.completion.stress PROPERTIES TIMEOUT 180)
