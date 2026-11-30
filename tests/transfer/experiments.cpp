@@ -1,6 +1,8 @@
 #include "../../tools/fixtures/HttpServer.h"
 #include "Transfer.h"
 #include <psapi.h>
+#include <winsvc.h>
+#include <cmath>
 #include <chrono>
 #include <future>
 #include <iostream>
@@ -25,21 +27,36 @@ transfer::Request MakeRequest(HttpServer& server, const wchar_t* path = L"/paylo
     request.timeoutMs = 15000;
     return request;
 }
-std::uint64_t Cpu()
+std::uint64_t Cpu(HANDLE process = GetCurrentProcess())
 {
     FILETIME created{}, exited{}, kernel{}, user{};
-    if (!GetProcessTimes(GetCurrentProcess(), &created, &exited, &kernel, &user))
+    if (!GetProcessTimes(process, &created, &exited, &kernel, &user))
         throw std::runtime_error("GetProcessTimes");
     ULARGE_INTEGER k{}, u{};
     k.LowPart = kernel.dwLowDateTime; k.HighPart = kernel.dwHighDateTime;
     u.LowPart = user.dwLowDateTime; u.HighPart = user.dwHighDateTime;
     return k.QuadPart + u.QuadPart;
 }
+HANDLE BitsServiceProcess()
+{
+    SC_HANDLE manager = OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT);
+    if (!manager) return nullptr;
+    SC_HANDLE service = OpenServiceW(manager, L"BITS", SERVICE_QUERY_STATUS);
+    SERVICE_STATUS_PROCESS status{};
+    DWORD bytes = 0;
+    const bool running = service && QueryServiceStatusEx(service, SC_STATUS_PROCESS_INFO,
+        reinterpret_cast<BYTE*>(&status), sizeof(status), &bytes) && status.dwProcessId;
+    if (service) CloseServiceHandle(service);
+    CloseServiceHandle(manager);
+    return running ? OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, FALSE, status.dwProcessId) : nullptr;
+}
 void Run(Engine engine, const std::string& experiment, const transfer::Request& request,
     const std::vector<char>& expected, unsigned count = 1, unsigned concurrency = 1, bool distinct = false)
 {
     const auto start = Clock::now();
     const std::uint64_t cpu = Cpu();
+    HANDLE service = experiment == "E13" ? BitsServiceProcess() : nullptr;
+    const std::uint64_t serviceCpu = service ? Cpu(service) : 0;
     std::vector<double> times(count);
     std::vector<std::future<void>> workers;
     std::atomic<unsigned> next{0};
@@ -66,13 +83,21 @@ void Run(Engine engine, const std::string& experiment, const transfer::Request& 
     if (!GetProcessMemoryInfo(GetCurrentProcess(), &memory, sizeof(memory)))
         throw std::runtime_error("GetProcessMemoryInfo");
     std::sort(times.begin(), times.end());
-    const auto percentile = [&times](unsigned p) { return times[(times.size() - 1) * p / 100]; };
+    const auto percentile = [&times](unsigned p) { return times[(times.size() * p + 99) / 100 - 1]; };
+    PROCESS_MEMORY_COUNTERS_EX serviceMemory{};
+    serviceMemory.cb = sizeof(serviceMemory);
+    const bool serviceMeasured = service && GetProcessMemoryInfo(service, reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&serviceMemory), sizeof(serviceMemory));
+    const std::string serviceCpuMs = serviceMeasured ? std::to_string((Cpu(service) - serviceCpu) / 10000.0) : "null";
+    if (service) CloseHandle(service);
     std::osyncstream(std::cout) << "{\"experiment\":\"" << experiment << "\",\"engine\":\"" << Name(engine)
         << "\",\"requests\":" << count << ",\"concurrency\":" << concurrency
         << ",\"elapsed_ms\":" << elapsed << ",\"median_ms\":" << percentile(50)
         << ",\"p95_ms\":" << percentile(95) << ",\"p99_ms\":" << percentile(99)
         << ",\"bytes\":" << total.load() << ",\"client_and_fixture_cpu_ms\":" << (Cpu() - cpu) / 10000.0
-        << ",\"process_peak_working_set\":" << memory.PeakWorkingSetSize << "}\n";
+        << ",\"process_peak_working_set\":" << memory.PeakWorkingSetSize
+        << ",\"throughput_mib_s\":" << total.load() / 1048576.0 / (elapsed / 1000.0)
+        << ",\"bits_service_cpu_ms\":" << serviceCpuMs
+        << ",\"bits_service_private_bytes\":" << (serviceMeasured ? std::to_string(serviceMemory.PrivateUsage) : "null") << "}\n";
 }
 void Both(const std::string& id, const transfer::Request& request, const std::vector<char>& expected,
     unsigned count = 1, unsigned concurrency = 1, bool distinct = false)

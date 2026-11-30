@@ -1,5 +1,5 @@
 add_executable(transferExperiments experiments.cpp)
-target_link_libraries(transferExperiments PRIVATE AtomDLTransfer ws2_32 psapi)
+target_link_libraries(transferExperiments PRIVATE AtomDLTransfer ws2_32 psapi advapi32)
 target_compile_options(transferExperiments PRIVATE /W4 /permissive- /utf-8)
 foreach(experiment IN ITEMS E01 E02 E03 E04 E05 E06 E07 E08 E09 E10 E13 E14)
     add_test(NAME transfer.${experiment} COMMAND transferExperiments ${experiment})
