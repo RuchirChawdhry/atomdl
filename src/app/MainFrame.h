@@ -1,5 +1,6 @@
 #pragma once
 #include <afxwin.h>
+#include <afxframewndex.h>
 #include <afxcmn.h>
 #include <cstdint>
 #include <map>
@@ -14,7 +15,7 @@
 #include "../ipc/StorageProtocol.h"
 #include "WindowProperties.h"
 
-class MainFrame final : public CFrameWnd
+class MainFrame final : public CFrameWndEx
 {
 public:
     bool CreateControls(bool demonstration = false);

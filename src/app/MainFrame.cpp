@@ -1,4 +1,6 @@
 #include "MainFrame.h"
+#include <afxvisualmanagervs2008.h>
+#include <afxdockingmanager.h>
 #include "../ipc/StateNotice.h"
 #include "../ipc/DatagramMailbox.h"
 #include "../ui/DemoRecords.h"
@@ -12,7 +14,7 @@
 #include <shlobj.h>
 #include <filesystem>
 
-BEGIN_MESSAGE_MAP(MainFrame, CFrameWnd)
+BEGIN_MESSAGE_MAP(MainFrame, CFrameWndEx)
     ON_WM_SIZE()
     ON_WM_DESTROY()
     ON_COMMAND_RANGE(ID_VIEW_DOWNLOAD_TOOLBAR, ID_VIEW_CATEGORIES, &MainFrame::OnToggleBar)
@@ -54,6 +56,9 @@ bool MainFrame::CreateControls(bool demonstration)
         return false;
     if (!statusBar.CreateBar(this))
         return false;
+    EnableDocking(CBRS_ALIGN_TOP);
+    DockPane(&downloadToolbar);
+    DockPane(&viewToolbar);
     if (!categoryCaption.Create(L"Categories", WS_CHILD | WS_VISIBLE | SS_LEFT | SS_CENTERIMAGE,
                                 CRect(0, 0, 0, 0), this, IDC_CATEGORY_CAPTION))
         return false;
@@ -107,21 +112,19 @@ bool MainFrame::HasProgress(std::uint32_t progress) const
 
 void MainFrame::OnSize(UINT type, int width, int height)
 {
-    CFrameWnd::OnSize(type, width, height);
+    CFrameWndEx::OnSize(type, width, height);
     LayoutContent();
 }
 
 void MainFrame::RecalcLayout(BOOL notify)
 {
-    CFrameWnd::RecalcLayout(notify);
+    CFrameWndEx::RecalcLayout(notify);
     LayoutContent();
 }
 
 void MainFrame::LayoutContent()
 {
-    CRect area;
-    RepositionBars(AFX_IDW_CONTROLBAR_FIRST, AFX_IDW_CONTROLBAR_LAST, 0,
-                   reposQuery, &area);
+    CRect area = GetDockingManager()->GetClientAreaBounds();
     const int width = area.Width();
     const int height = area.Height();
     const bool showSidebar = categories.GetSafeHwnd() != nullptr &&
@@ -258,7 +261,7 @@ BOOL MainFrame::PreTranslateMessage(MSG* message)
             categories.SetFocus();
         return TRUE;
     }
-    return CFrameWnd::PreTranslateMessage(message);
+    return CFrameWndEx::PreTranslateMessage(message);
 }
 
 CWnd* MainFrame::BarForCommand(UINT id)
@@ -286,7 +289,10 @@ void MainFrame::OnToggleBar(UINT id)
         RecalcLayout();
     }
     else
-        ShowControlBar(static_cast<CControlBar*>(bar), show, FALSE);
+    {
+        ShowPane(static_cast<CBasePane*>(bar), show, FALSE, FALSE);
+        RecalcLayout();
+    }
     PublishNativeState();
 }
 
@@ -411,15 +417,15 @@ bool MainFrame::TestInterface()
         }
         return true;
     };
-    if (!validImages(downloadToolbar.GetToolBarCtrl().GetImageList(), 7, 24) ||
-        !validImages(downloadToolbar.GetToolBarCtrl().GetDisabledImageList(), 7, 24) ||
-        !validImages(viewToolbar.GetToolBarCtrl().GetImageList(), 4, 16) ||
-        !validImages(viewToolbar.GetToolBarCtrl().GetDisabledImageList(), 4, 16) ||
+    if (!CMFCVisualManager::GetInstance()->IsKindOf(RUNTIME_CLASS(CMFCVisualManagerVS2008)) ||
+        !downloadToolbar.IsLocked() || !viewToolbar.IsLocked() ||
+        downloadToolbar.GetLockedImageSize() != CSize(24, 24) ||
+        viewToolbar.GetLockedImageSize() != CSize(16, 16) ||
         !validImages(categories.GetImageList(TVSIL_NORMAL), 7, 16))
         return false;
     if (::GetMenuItemCount(::GetMenu(GetSafeHwnd())) != 5 ||
-        downloadToolbar.GetToolBarCtrl().GetButtonCount() != 7 ||
-        viewToolbar.GetToolBarCtrl().GetButtonCount() != 4 ||
+        downloadToolbar.GetCount() != 7 ||
+        viewToolbar.GetCount() != 4 ||
         categories.GetCount() != 7 || downloads.GetHeaderCtrl()->GetItemCount() != 10 ||
         downloads.GetItemCount() != 7)
         return false;
@@ -448,19 +454,23 @@ bool MainFrame::TestInterface()
 
 void MainFrame::ApplySystemAppearance()
 {
-    NONCLIENTMETRICSW metrics{sizeof(metrics)};
-    if (::SystemParametersInfoW(SPI_GETNONCLIENTMETRICS, sizeof(metrics), &metrics, 0))
-    {
-        systemFont.CreateFontIndirect(&metrics.lfMessageFont);
-        CWnd* controls[] = {&downloads, downloads.GetHeaderCtrl(), &categories, &categoryCaption,
-                           &downloadToolbar, &viewToolbar, &statusBar};
-        for (CWnd* control : controls)
-            control->SetFont(&systemFont, TRUE);
-    }
+    const UINT dpi = GetDpiForWindow(GetSafeHwnd());
+    LOGFONTW font{};
+    font.lfHeight = -MulDiv(9, static_cast<int>(dpi), 72);
+    wcscpy_s(font.lfFaceName, L"Tahoma");
+    systemFont.CreateFontIndirect(&font);
+    CWnd* controls[] = {&downloads, downloads.GetHeaderCtrl(), &categories, &categoryCaption};
+    for (CWnd* control : controls)
+        control->SetFont(&systemFont, TRUE);
 
-    ::SetWindowTheme(downloads.GetSafeHwnd(), L"Explorer", nullptr);
-    ::SetWindowTheme(categories.GetSafeHwnd(), L"Explorer", nullptr);
-    categories.SetItemHeight(MulDiv(22, static_cast<int>(GetDpiForWindow(GetSafeHwnd())), 96));
+    // Use classic common-control chrome rather than the modern Explorer theme.
+    ::SetWindowTheme(downloads.GetSafeHwnd(), L"", L"");
+    ::SetWindowTheme(downloads.GetHeaderCtrl()->GetSafeHwnd(), L"", L"");
+    ::SetWindowTheme(categories.GetSafeHwnd(), L"", L"");
+    categories.ModifyStyleEx(0, WS_EX_CLIENTEDGE, SWP_FRAMECHANGED);
+    downloads.ModifyStyleEx(0, WS_EX_CLIENTEDGE, SWP_FRAMECHANGED);
+    categories.ModifyStyle(0, TVS_HASLINES);
+    categories.SetItemHeight(MulDiv(18, static_cast<int>(dpi), 96));
 }
 
 void MainFrame::ConnectCatalog(const std::wstring& slot, bool enableBits)
@@ -841,7 +851,7 @@ void MainFrame::OnDestroy()
 {
     propertiesReady = false;
     nativeProperties.Clear();
-    CFrameWnd::OnDestroy();
+    CFrameWndEx::OnDestroy();
 }
 
 void MainFrame::OnSelectionChanged(NMHDR* header, LRESULT* result)

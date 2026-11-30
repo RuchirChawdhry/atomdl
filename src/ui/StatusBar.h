@@ -1,9 +1,9 @@
 #pragma once
 #include <afxwin.h>
-#include <afxext.h>
+#include <afxstatusbar.h>
 #include <afxcmn.h>
 
-class StatusBar final : public CStatusBar
+class StatusBar final : public CMFCStatusBar
 {
 public:
     bool CreateBar(CWnd* parent);

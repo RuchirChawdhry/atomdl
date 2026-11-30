@@ -1,13 +1,9 @@
 #pragma once
 #include <afxwin.h>
-#include <afxext.h>
-#include <afxcmn.h>
+#include <afxtoolbar.h>
 
-class ViewToolbar final : public CToolBar
+class ViewToolbar final : public CMFCToolBar
 {
 public:
     bool CreateBar(CWnd* parent);
-private:
-    CImageList icons;
-    CImageList disabledIcons;
 };

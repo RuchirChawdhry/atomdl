@@ -1,7 +1,7 @@
 #include "StatusBar.h"
 #include "../../resources/resource.h"
 
-BEGIN_MESSAGE_MAP(StatusBar, CStatusBar)
+BEGIN_MESSAGE_MAP(StatusBar, CMFCStatusBar)
     ON_WM_SIZE()
 END_MESSAGE_MAP()
 
@@ -10,11 +10,11 @@ bool StatusBar::CreateBar(CWnd* parent)
     const UINT indicators[] = {ID_STATUS_READY, ID_STATUS_COUNT, ID_STATUS_ACTIVE, ID_STATUS_SPEED, ID_STATUS_PROGRESS};
     if (!Create(parent) || !SetIndicators(indicators, _countof(indicators)))
         return false;
-    SetPaneInfo(0, ID_STATUS_READY, SBPS_STRETCH | SBPS_NOBORDERS, 80);
-    SetPaneInfo(1, ID_STATUS_COUNT, SBPS_NOBORDERS, 100);
-    SetPaneInfo(2, ID_STATUS_ACTIVE, SBPS_NOBORDERS, 85);
-    SetPaneInfo(3, ID_STATUS_SPEED, SBPS_NOBORDERS, 110);
-    SetPaneInfo(4, ID_STATUS_PROGRESS, SBPS_NOBORDERS, 140);
+    SetPaneInfo(0, ID_STATUS_READY, SBPS_STRETCH, 80);
+    SetPaneInfo(1, ID_STATUS_COUNT, 0, 100);
+    SetPaneInfo(2, ID_STATUS_ACTIVE, 0, 85);
+    SetPaneInfo(3, ID_STATUS_SPEED, 0, 110);
+    SetPaneInfo(4, ID_STATUS_PROGRESS, 0, 140);
     SetPaneText(4, L"");
     if (!progress.Create(WS_CHILD, CRect(0, 0, 0, 0), this, IDC_PROGRESS))
         return false;
@@ -53,7 +53,7 @@ int StatusBar::GetProgress() const
 
 void StatusBar::ShowProgress(bool show)
 {
-    SetPaneInfo(4, ID_STATUS_PROGRESS, SBPS_NOBORDERS, show ? 140 : 0);
+    SetPaneInfo(4, ID_STATUS_PROGRESS, 0, show ? 140 : 0);
     progress.ShowWindow(show ? SW_SHOW : SW_HIDE);
     LayoutProgress();
 }
@@ -71,6 +71,6 @@ void StatusBar::LayoutProgress()
 
 void StatusBar::OnSize(UINT type, int width, int height)
 {
-    CStatusBar::OnSize(type, width, height);
+    CMFCStatusBar::OnSize(type, width, height);
     LayoutProgress();
 }

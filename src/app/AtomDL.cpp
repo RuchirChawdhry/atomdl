@@ -1,4 +1,6 @@
 #include "MainFrame.h"
+#include <afxwinappex.h>
+#include <afxvisualmanagervs2008.h>
 
 // Activate the Windows visual styles used by the MFC Explorer sample.
 #pragma comment(linker, "/manifestdependency:\"type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'\"")
@@ -35,12 +37,14 @@ bool TestProgress(MainFrame& frame)
 }
 }
 
-class AtomDLApp final : public CWinApp
+class AtomDLApp final : public CWinAppEx
 {
 public:
     BOOL InitInstance() override
     {
-        CWinApp::InitInstance();
+        CWinAppEx::InitInstance();
+        SetRegistryKey(L"AtomDL");
+        CMFCVisualManager::SetDefaultManager(RUNTIME_CLASS(CMFCVisualManagerVS2008));
         INITCOMMONCONTROLSEX controls{sizeof(controls), ICC_LISTVIEW_CLASSES | ICC_PROGRESS_CLASS | ICC_TREEVIEW_CLASSES | ICC_BAR_CLASSES};
         InitCommonControlsEx(&controls);
 
@@ -327,7 +331,7 @@ public:
             std::error_code error;
             std::filesystem::remove_all(testRoot, error);
         }
-        CWinApp::ExitInstance();
+        CWinAppEx::ExitInstance();
         return exitCode;
     }
 
