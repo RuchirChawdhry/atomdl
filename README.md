@@ -15,7 +15,7 @@ ctest --preset release
 
 ## Status
 
-Development version v0.6. BITS and WinHTTP perform actual HTTP/HTTPS transfers. Add URL creates a persistent queued entry with an explicit engine. WinHTTP supports configurable parallel segments and a delivery rate cap. Select the entry and Start to choose a destination. Pause, Start, Stop and Retry operate on the selected engine. BITS retains native scheduling and can continue while AtomDL is closed, subject to service and network policy. WinHTTP sequential downloads can resume verified ranges; interrupted segmented transfers restart. Normal startup loads the catalog from `%LOCALAPPDATA%\AtomDL\database\AtomDL.edb`. Run `AtomDL.exe --demo` for sample records.
+Development version v0.6.1. BITS and WinHTTP perform actual HTTP/HTTPS transfers. Add URL creates a persistent queued entry with an explicit engine. WinHTTP supports configurable parallel segments and a delivery rate cap. Select the entry and Start to choose a destination. Pause, Start, Stop and Retry operate on the selected engine. BITS retains native scheduling and can continue while AtomDL is closed, subject to service and network policy. WinHTTP sequential downloads can resume verified ranges; interrupted segmented transfers restart. Normal startup loads the catalog from `%LOCALAPPDATA%\AtomDL\database\AtomDL.edb`. Run `AtomDL.exe --demo` for sample records.
 
 Local mailslots are the sole application messaging transport. Use standard Windows controls and measure actual behavior before adding complexity.
 
@@ -45,4 +45,4 @@ Run `AtomInspector.exe` alongside AtomDL to inspect native HWND identities, atom
 
 ## Transfer Engine Inspector
 
-Choose Tools > Transfer Engine Inspector or run `TransferInspector.exe`. Build with testing enabled to run E01–E26 and the bandwidth test. The inspector reads live catalog counts and BITS job state, runs the native workload executables, and exports their real logs. See [transfer experiments](docs/experiments/transfer.md). COM automation is planned for v0.7.
+Choose Tools > Transfer Engine Inspector or run `TransferInspector.exe`. Build with testing enabled to run E01–E26 and the bandwidth test. The inspector reads live catalog counts and BITS job state, runs the native workload executables, and exports their real logs. See [transfer experiments](docs/experiments/transfer.md) and [BITS optimization experiments](docs/experiments/bits-optimization.md). COM automation is planned for v0.7.

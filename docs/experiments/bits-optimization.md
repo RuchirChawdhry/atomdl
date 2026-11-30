@@ -65,3 +65,5 @@ cmake --preset windows-x64
 cmake --build --preset release --parallel --target bitsOptimization transferVideo
 ctest --preset release -V -R '^bitsopt\.'
 ```
+
+The Transfer Engine Inspector exposes the eight optimization tests as additional rows. Its CSV and JSON exports include round, first-byte timing, callback and state query counts, and p95 latency when the workload provides them. The native BITS progress value is payload bytes reported by BITS, not wire-level network traffic.

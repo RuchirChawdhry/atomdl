@@ -26,9 +26,9 @@ std::deque<unsigned> queue;
 std::wstring history;
 unsigned active=0;
 constexpr int Run=101, All=102, Refresh=103, Copy=104, Save=105, Csv=106;
-using ResultRow = std::array<std::wstring, 9>;
+using ResultRow = std::array<std::wstring, 14>;
 std::vector<ResultRow> rows;
-const wchar_t* columns[]={L"Experiment",L"Engine",L"Requests",L"Elapsed ms",L"Median ms",L"MiB/s",L"Start ms",L"End ms",L"Bytes"};
+const wchar_t* columns[]={L"Experiment",L"Engine",L"Requests",L"Elapsed ms",L"Median ms",L"MiB/s",L"Start ms",L"End ms",L"Bytes",L"Round",L"First byte ms",L"Callbacks",L"State queries",L"P95 ms"};
 const wchar_t* names[]={
     L"1 KiB JSON",L"100 HTML pages",L"Changing REST responses",L"Authentication",
     L"Webpage resources",L"1,000 thumbnails",L"AVI timestamp seeking",L"Remote ZIP directory",
@@ -36,7 +36,10 @@ const wchar_t* names[]={
     L"CPU, memory and throughput",L"Fetch API",L"100 GiB remote ranges",L"Parallel segments",
     L"Interrupted response",L"Network cost policy",L"Foreground contention",L"10,000 resources",
     L"Connection reuse",L"HTTP protocol selection",L"Chunked response",L"Conditional GET",
-    L"Mixed file sizes",L"Mixed engines",L"Bandwidth cap"};
+    L"Mixed file sizes",L"Mixed engines",L"Bandwidth cap",
+    L"BITS native callbacks",L"BITS temporary delivery",L"BITS on-demand ranges",L"BITS cancellation",
+    L"BITS optimized latency",L"BITS optimized bulk",L"BITS optimized throughput",L"BITS on-demand AVI"};
+const wchar_t* optimizationModes[]={L"callbacks",L"delivery",L"on-demand",L"cancel",L"latency",L"bulk",L"throughput",L"video"};
 std::wstring Quote(const std::filesystem::path& path){return L"\""+path.wstring()+L"\"";}
 std::wstring Widen(const std::string& bytes)
 {
@@ -128,6 +131,7 @@ void RefreshState()
 std::wstring Id(unsigned i)
 {
     if(i==26)return L"throttle";
+    if(i>=27)return L"O"+std::to_wstring(i-26);
     return (i<9?L"E0":L"E")+std::to_wstring(i+1);
 }
 void StartNext()
@@ -145,6 +149,8 @@ void StartNext()
     if(active==10){exe=executableDir/L"transferProcesses.exe";args.clear();}
     if(active==11){exe=executableDir/L"bitsIntegration.exe";args=Quote(executableDir/L"AtomDL.exe")+L" winhttp";}
     if(active>=14){exe=executableDir/L"transferAdvanced.exe";}
+    if(active>=27){exe=executableDir/L"bitsOptimization.exe";args=optimizationModes[active-27];}
+    if(active==34){exe=executableDir/L"transferVideo.exe";args=L"on-demand";}
     history+=L"\r\n=== "+id+L" "+names[active]+L" ===\r\n";
     SetHistory();
     State(active,L"Running");
@@ -212,7 +218,7 @@ void RecordMeasurements(const std::wstring& raw)
     {
         if(!line.starts_with(L"{\"experiment\":"))continue;
         ResultRow row;
-        const wchar_t* keys[]={L"experiment",L"engine",L"requests",L"elapsed_ms",L"median_ms",L"throughput_mib_s",L"start_ms",L"end_ms",L"bytes"};
+        const wchar_t* keys[]={L"experiment",L"engine",L"requests",L"elapsed_ms",L"median_ms",L"throughput_mib_s",L"start_ms",L"end_ms",L"bytes",L"round",L"first_delivery_median_ms",L"callbacks",L"state_queries",L"p95_ms"};
         for(unsigned n=0;n<row.size();++n)row[n]=Field(line,keys[n]);
         LVITEMW item{};item.mask=LVIF_TEXT;item.iItem=static_cast<int>(rows.size());item.pszText=row[0].data();
         const int index=ListView_InsertItem(results,&item);
