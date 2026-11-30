@@ -10,9 +10,36 @@
 #include <span>
 #include <array>
 #include <system_error>
+#include <cstdint>
 
 namespace transfer::detail
 {
+struct TemporaryFile
+{
+    std::filesystem::path directory, path;
+    TemporaryFile()
+    {
+        GUID id{};
+        bits::Check(CoCreateGuid(&id), "Create temporary directory identifier");
+        wchar_t name[40]{};
+        if (!StringFromGUID2(id, name, _countof(name)))
+            throw std::runtime_error("Format temporary directory identifier");
+        directory = std::filesystem::temp_directory_path() / (std::wstring(L"AtomDL-") + name);
+        // Reserve the directory atomically and retain ownership until the BITS job
+        // is cancelled or completed. Never release a generated filename for reuse.
+        if (!std::filesystem::create_directory(directory))
+            throw std::runtime_error("Reserve unique BITS directory");
+        path = directory / L"payload.bin";
+    }
+    ~TemporaryFile() { std::error_code error; std::filesystem::remove_all(directory, error); }
+};
+struct ScopedJob
+{
+    Microsoft::WRL::ComPtr<IBackgroundCopyJob> job;
+    bool completed = false;
+    ~ScopedJob() { if (job && !completed) job->Cancel(); }
+};
+
 class Event final
 {
 public:

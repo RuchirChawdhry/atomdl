@@ -11,34 +11,6 @@
 
 namespace transfer
 {
-namespace
-{
-struct TemporaryFile
-{
-    std::filesystem::path directory, path;
-    TemporaryFile()
-    {
-        GUID id{};
-        bits::Check(CoCreateGuid(&id), "Create temporary directory identifier");
-        wchar_t name[40]{};
-        if (!StringFromGUID2(id, name, _countof(name)))
-            throw std::runtime_error("Format temporary directory identifier");
-        directory = std::filesystem::temp_directory_path() / (std::wstring(L"AtomDL-") + name);
-        // Reserve the directory atomically and retain ownership until the BITS job
-        // is cancelled or completed. Never release a generated filename for reuse.
-        if (!std::filesystem::create_directory(directory))
-            throw std::runtime_error("Reserve unique BITS directory");
-        path = directory / L"payload.bin";
-    }
-    ~TemporaryFile() { std::error_code error; std::filesystem::remove_all(directory, error); }
-};
-struct ScopedJob
-{
-    Microsoft::WRL::ComPtr<IBackgroundCopyJob> job;
-    bool completed = false;
-    ~ScopedJob() { if (job && !completed) job->Cancel(); }
-};
-}
 Response FetchBits(const Request& request, const Sink& sink, const HeaderSink& headers)
 {
     if (!request.body.empty() && !request.bitsUploadReply) throw std::invalid_argument("BITS download jobs do not accept arbitrary request bodies");
@@ -47,8 +19,8 @@ Response FetchBits(const Request& request, const Sink& sink, const HeaderSink& h
     if (request.bitsUploadReply && (request.body.empty() || request.range || request.dynamic))
         throw std::invalid_argument("BITS upload-reply needs a nonempty body and no download options");
     bits::Manager manager;
-    TemporaryFile file;
-    ScopedJob scoped;
+    detail::TemporaryFile file;
+    detail::ScopedJob scoped;
     GUID id{};
     bits::Check(manager.Native()->CreateJob(L"AtomDL fetch", request.bitsUploadReply ? BG_JOB_TYPE_UPLOAD_REPLY : BG_JOB_TYPE_DOWNLOAD, &id, scoped.job.GetAddressOf()), "CreateJob");
     IBackgroundCopyJob* job = scoped.job.Get();
