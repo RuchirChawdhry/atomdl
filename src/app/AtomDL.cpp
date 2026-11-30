@@ -6,7 +6,7 @@
 #include <string>
 #include <thread>
 #include <chrono>
-#include <array>
+#include <vector>
 #include <cstring>
 #include <memory>
 #include "StorageWorker.h"
@@ -68,7 +68,8 @@ public:
             command = command.Mid(end + 1);
         }
         if (!frame->CreateControls(command == L"--demo" || command == L"--mailslot-ui-test" ||
-                                   command == L"--mailslot-loop-test" || command == L"--interface-test"))
+                                   command == L"--mailslot-loop-test" || command == L"--mailslot-loop-burst-test" ||
+                                   command == L"--interface-test"))
         {
             exitCode = 1;
             frame->DestroyWindow();
@@ -155,7 +156,8 @@ public:
             }
         }
 
-        loopTest = command == L"--mailslot-loop-test";
+        burstTest = command == L"--mailslot-loop-burst-test";
+        loopTest = burstTest || command == L"--mailslot-loop-test";
         slotName = LR"(\\.\mailslot\AtomDL\UI-)" +
             std::to_wstring(GetCurrentProcessId());
         try
@@ -178,7 +180,13 @@ public:
 
     int Run() override
     {
-        constexpr std::array<std::uint32_t, 3> expected{17, 42, 63};
+        std::vector<std::uint32_t> expected{17, 42, 63};
+        if (burstTest)
+        {
+            expected.resize(1000);
+            for (std::size_t i = 0; i < expected.size(); ++i)
+                expected[i] = static_cast<std::uint32_t>(i % 101);
+        }
         std::jthread writer;
         if (loopTest)
         {
@@ -187,10 +195,13 @@ public:
             {
                 // Test-only delay: let the UI enter its blocking wait.
                 std::this_thread::sleep_for(std::chrono::milliseconds(50));
-                PostMessageW(window, WM_NULL, 0, 0);
                 const ipc::DatagramSender sender(slotName.c_str());
-                for (const std::uint32_t value : expected)
-                    sender.Write(std::as_bytes(std::span{&value, 1}));
+                for (std::size_t i = 0; i < expected.size(); ++i)
+                {
+                    if (i == expected.size() / 2)
+                        PostMessageW(window, WM_NULL, 0, 0);
+                    sender.Write(std::as_bytes(std::span{&expected[i], 1}));
+                }
             });
         }
 
@@ -323,6 +334,7 @@ public:
 private:
     int exitCode = 0;
     bool loopTest = false;
+    bool burstTest = false;
     bool catalogTest = false;
     std::filesystem::path testRoot;
     std::wstring slotName;

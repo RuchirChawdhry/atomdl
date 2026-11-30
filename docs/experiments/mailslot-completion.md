@@ -14,7 +14,7 @@ cmake --build --preset release --target mailslotCompletion
 ctest --preset release -V -R '^mailslot\.completion\.'
 ```
 
-Experimental branch only. Production remains on the v0.6.3 transport until measurements support a choice. See the [dedicated workflow](https://github.com/RuchirChawdhry/atomdl/actions/workflows/mailslot-completion.yml) for raw results.
+M009/M010 remain experiments; the selected v0.6.4 production model uses ReadFileEx for MFC UI receives, ReadFile for backend workers, and synchronous WriteFile everywhere. See the [dedicated workflow](https://github.com/RuchirChawdhry/atomdl/actions/workflows/mailslot-completion.yml) for raw results.
 
 ## M010 — reusable WriteFileEx operation pool
 
@@ -25,3 +25,7 @@ Report the same timings and integrity metrics as M009, plus pool capacity, reser
 ```powershell
 ctest --preset release -V -R '^mailslot\.pool\.'
 ```
+
+## M011 — application integration
+
+Use the mixed completion model documented in [native state and notifications](../native-state-notifications.md). Verify MFC startup, progress updates, message pump, 1,000 ordered native-control updates with interleaved GUI input, ESENT catalog events and shutdown. Backend event-loop tests exercise the unchanged ReadFile workers. No WriteFileEx pool is used in production.

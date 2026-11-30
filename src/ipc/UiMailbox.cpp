@@ -1,5 +1,6 @@
 #include "UiMailbox.h"
 #include <stdexcept>
+#include <string>
 
 namespace ipc
 {

@@ -1,0 +1,29 @@
+name: Native UI mailslot integration
+on:
+  push:
+    branches:
+      - 'feat/v0.6.4-*'
+    paths:
+      - 'src/app/**'
+      - 'src/ipc/**'
+      - 'CMakeLists.txt'
+      - '.github/workflows/mailslot-ui.yml'
+  pull_request:
+    paths:
+      - 'src/app/**'
+      - 'src/ipc/**'
+      - 'CMakeLists.txt'
+      - '.github/workflows/mailslot-ui.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ui:
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - run: cmake --preset windows-x64 -DBUILD_SCREENSHOTS=OFF
+      - run: cmake --build --preset release --parallel --target AtomDL
+      - name: Verify native APC UI and catalog
+        run: ctest --preset release -V -R '^(mfc\.|mailslot\.(ui|eventloop))'
