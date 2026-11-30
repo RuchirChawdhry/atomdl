@@ -1,4 +1,6 @@
 #include "MainFrame.h"
+#include "../ipc/StateNotice.h"
+#include "../ipc/DatagramMailbox.h"
 #include "../ui/DemoRecords.h"
 #include "../ui/CatalogDisplay.h"
 #include "../ui/AddUrlDialog.h"
@@ -837,10 +839,23 @@ void MainFrame::PublishNativeState()
         }
     nativeProperties.Set(window, L"AtomDL.BitsActive", bitsActive);
     nativeProperties.Set(window, L"AtomDL.WinHttpActive", winHttpActive);
+    NotifyNativeState();
+}
+
+void MainFrame::NotifyNativeState()
+{
+    if (stateObserver.empty()) return;
+    const ipc::StateNotice notice{reinterpret_cast<ULONG_PTR>(GetSafeHwnd()), ++stateRevision,
+        GetCurrentProcessId()};
+    // The optional observer is not a state store: it only receives a wake-up.
+    // Losing an observer must not disrupt the main application.
+    try { ipc::Send(stateObserver.c_str(), std::as_bytes(std::span{&notice, 1})); }
+    catch (const std::exception& error) { OutputDebugStringA(error.what()); }
 }
 
 void MainFrame::PublishEndpoints()
 {
     nativeProperties.Set(GetSafeHwnd(), L"AtomDL.EndpointFlags",
         1 | (storageSlot.empty() ? 0 : 2) | (bitsEnabled ? 4 : 0));
+    NotifyNativeState();
 }

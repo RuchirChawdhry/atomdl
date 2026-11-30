@@ -28,6 +28,7 @@ public:
     void ConnectCatalog(const std::wstring& slot, bool enableBits = false);
     int AdvanceCatalogTest();
     void PublishEndpoints();
+    void SetStateObserver(std::wstring slot) { stateObserver = std::move(slot); }
 
 protected:
     afx_msg void OnContextMenu(CWnd* window, CPoint point);
@@ -80,6 +81,9 @@ private:
     std::uint32_t incomingTotal = 0;
     std::uint32_t incomingActive = 0;
     void PublishNativeState();
+    void NotifyNativeState();
+    std::wstring stateObserver;
+    std::uint64_t stateRevision = 0;
     bool propertiesReady = false;
     atoms::WindowProperties nativeProperties;
     void LayoutContent();
