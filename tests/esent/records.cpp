@@ -74,6 +74,7 @@ void TestGet(EsentDatabase& database)
 
     DownloadRecord unknown = Sample();
     unknown.engine = transfer::Engine::WinHttp;
+    unknown.winHttpValidator = L"\"fixture\"";
     unknown.totalBytes.reset();
     unknown.downloadedBytes = 0;
     unknown.destinationPath.clear();

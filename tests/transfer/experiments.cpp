@@ -75,7 +75,7 @@ void Run(Engine engine, const std::string& experiment, const transfer::Request& 
         << ",\"process_peak_working_set\":" << memory.PeakWorkingSetSize << "}\n";
 }
 void Both(const std::string& id, const transfer::Request& request, const std::vector<char>& expected,
-    unsigned count = 1, unsigned concurrency = 1)
+    unsigned count = 1, unsigned concurrency = 1, bool distinct = false)
 {
     for (Engine engine : {Engine::Bits, Engine::WinHttp})
         Run(engine, id, request, expected, count, concurrency, distinct);

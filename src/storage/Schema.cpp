@@ -29,14 +29,14 @@ void EnsureIndex(JET_SESID session, JET_TABLEID table, const char* name,
     CheckJet(JetSetCurrentIndexA(session, table, nullptr), "Reset index");
 }
 
-void EnsureColumn(JET_SESID session, JET_TABLEID table, const char* name, JET_COLTYP type)
+void EnsureColumn(JET_SESID session, JET_TABLEID table, const char* name, JET_COLTYP type, unsigned short codePage = 0)
 {
     JET_COLUMNDEF definition{};
     definition.cbStruct = sizeof(definition);
     const JET_ERR result = JetGetTableColumnInfoA(session, table, name, &definition,
         sizeof(definition), JET_ColInfo);
     if (result == JET_errColumnNotFound)
-        AddColumn(session, table, name, type);
+        AddColumn(session, table, name, type, 0, codePage);
     else
         CheckJet(result, name);
 }
@@ -69,6 +69,7 @@ void EnsureDownloads(JET_SESID session, JET_DBID database)
     EnsureColumn(session, table, "BitsErrorContext", JET_coltypLong);
     EnsureColumn(session, table, "BitsErrorCount", JET_coltypLong);
     EnsureColumn(session, table, "Engine", JET_coltypUnsignedByte);
+    EnsureColumn(session, table, "WinHttpValidator", JET_coltypLongText, 1200);
     constexpr char bitsId[] = "+BitsJobId\0";
     constexpr char primary[] = "+Id\0";
     constexpr char status[] = "+Status\0+Id\0";

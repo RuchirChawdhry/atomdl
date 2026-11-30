@@ -17,7 +17,7 @@ public:
 private:
     enum class Control { Running, Pause, Cancel, Done };
     void Run(std::promise<void> ready);
-    void Download(storage::DownloadRecord record, std::atomic<Control>& control);
+    void Download(storage::DownloadRecord record, std::atomic<Control>& control, std::stop_token cancellation);
     void Publish(const storage::DownloadRecord& record);
     std::wstring output;
     HANDLE stop = nullptr;

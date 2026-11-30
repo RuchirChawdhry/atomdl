@@ -29,6 +29,8 @@ struct DownloadRecord
 
     transfer::Engine engine = transfer::Engine::Bits;
 
+    std::wstring winHttpValidator;
+
     bool operator==(const DownloadRecord&) const = default;
 };
 }

@@ -20,6 +20,7 @@ struct Request
     std::wstring headers;
     std::vector<char> body;
     std::optional<Range> range;
+    bool allowFullResponse = false;
     bool asynchronous = true;
     bool reuseSession = true;
     std::stop_token stop;

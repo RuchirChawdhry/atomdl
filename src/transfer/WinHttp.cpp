@@ -172,7 +172,7 @@ Response FetchWinHttp(const Request& request, const Sink& sink, const HeaderSink
     Check(WinHttpQueryHeaders(handle, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
         WINHTTP_HEADER_NAME_BY_INDEX, &status, &statusSize, WINHTTP_NO_HEADER_INDEX), "HTTP status");
     response.status = status;
-    if (request.range && status != 206) throw std::runtime_error("Server did not honor HTTP byte range");
+    if (request.range && status != 206 && !(request.allowFullResponse && status == 200)) throw std::runtime_error("Server did not honor HTTP byte range");
     DWORD headerSize = 0;
     WinHttpQueryHeaders(handle, WINHTTP_QUERY_RAW_HEADERS_CRLF, WINHTTP_HEADER_NAME_BY_INDEX,
         nullptr, &headerSize, WINHTTP_NO_HEADER_INDEX);
@@ -182,7 +182,7 @@ Response FetchWinHttp(const Request& request, const Sink& sink, const HeaderSink
         response.headers.data(), &headerSize, WINHTTP_NO_HEADER_INDEX), "HTTP headers");
     response.headers.resize(headerSize / sizeof(wchar_t));
     if (const auto length = Header(response, L"Content-Length")) response.contentLength = std::stoull(*length);
-    if (request.range)
+    if (request.range && status == 206)
     {
         const auto value = Header(response, L"Content-Range");
         const std::wstring expected = L"bytes " + std::to_wstring(request.range->offset) + L"-" +
@@ -208,7 +208,7 @@ Response FetchWinHttp(const Request& request, const Sink& sink, const HeaderSink
     if (request.method != L"HEAD" && status != 204 && status != 304 &&
         response.contentLength && response.bytes != *response.contentLength)
         throw std::runtime_error("Incomplete HTTP response");
-    if (request.range && response.bytes != request.range->length)
+    if (request.range && status == 206 && response.bytes != request.range->length)
         throw std::runtime_error("Unexpected range length");
     return response;
 }

@@ -43,7 +43,7 @@ void VerifySchema(EsentDatabase& database)
         {"ErrorCode", JET_coltypLong, 0, 0},
         {"BitsJobId", JET_coltypGUID, 0, 0}, {"BitsState", JET_coltypLong, 0, 0},
         {"BitsPriority", JET_coltypUnsignedByte, 0, 0}, {"BitsErrorContext", JET_coltypLong, 0, 0},
-        {"BitsErrorCount", JET_coltypLong, 0, 0}, {"Engine", JET_coltypUnsignedByte, 0, 0}};
+        {"BitsErrorCount", JET_coltypLong, 0, 0}, {"Engine", JET_coltypUnsignedByte, 0, 0}, {"WinHttpValidator", JET_coltypLongText, 1200, 0}};
     for (const ExpectedColumn& column : downloads)
         VerifyColumn(session, table, column);
     const char* indexes[] = {"Primary", "ByStatus", "ByDateAdded", "BySize", "ByDownloaded", "ByBitsJobId"};
@@ -87,7 +87,7 @@ int main()
             JET_TABLEID table = JET_tableidNil;
             CheckJet(JetOpenTableA(session, database.Handle(), "Downloads", nullptr, 0, 0, &table), "Open legacy downloads");
             CheckJet(JetDeleteIndexA(session, table, "ByBitsJobId"), "Delete v2 index");
-            const char* names[] = {"BitsJobId", "BitsState", "BitsPriority", "BitsErrorContext", "BitsErrorCount", "Engine"};
+            const char* names[] = {"BitsJobId", "BitsState", "BitsPriority", "BitsErrorContext", "BitsErrorCount", "Engine", "WinHttpValidator"};
             for (const char* name : names)
                 CheckJet(JetDeleteColumnA(session, table, name), "Delete v2 column");
             CheckJet(JetCloseTable(session, table), "Close legacy downloads");
@@ -126,7 +126,7 @@ int main()
             }
             database.Close();
         }
-        std::cout << "tables=2 download_columns=18 metadata_columns=2 schema_version=3 download_indexes=6 legacy_migration=passed guid_roundtrip=passed reopen=passed\n";
+        std::cout << "tables=2 download_columns=19 metadata_columns=2 schema_version=3 download_indexes=6 legacy_migration=passed guid_roundtrip=passed reopen=passed\n";
         return 0;
     }
     catch (const std::exception& error)

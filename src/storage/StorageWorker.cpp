@@ -86,13 +86,17 @@ void StartWinHttp(DownloadStore& store, const DownloadRecord& request)
         if (item.id != record.id && !item.destinationPath.empty() &&
             _wcsicmp(item.destinationPath.c_str(), request.destinationPath.c_str()) == 0)
             throw std::runtime_error("Destination belongs to another catalog entry");
+    if (record.destinationPath != request.destinationPath || record.status == DownloadStatus::Cancelled)
+    {
+        record.downloadedBytes = 0;
+        record.totalBytes.reset();
+        record.winHttpValidator.clear();
+    }
     record.destinationPath = request.destinationPath;
     record.status = DownloadStatus::Downloading;
     record.dateStarted = Now();
     record.dateModified = *record.dateStarted;
     record.dateCompleted.reset();
-    record.downloadedBytes = 0;
-    record.totalBytes.reset();
     record.errorCode.reset();
     store.Update(record);
     SendWinHttp(ipc::TransferOp::Start, record);
