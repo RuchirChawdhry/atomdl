@@ -3,15 +3,20 @@ on:
   push:
     branches:
       - 'feat/v0.6.4-*'
+      - 'feat/v0.6.5-*'
     paths:
       - 'src/app/**'
       - 'src/ipc/**'
+      - 'src/ui/**'
+      - 'resources/**'
       - 'CMakeLists.txt'
       - '.github/workflows/mailslot-ui.yml'
   pull_request:
     paths:
       - 'src/app/**'
       - 'src/ipc/**'
+      - 'src/ui/**'
+      - 'resources/**'
       - 'CMakeLists.txt'
       - '.github/workflows/mailslot-ui.yml'
   workflow_dispatch:

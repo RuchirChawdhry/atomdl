@@ -32,7 +32,7 @@ jobs:
         run: |
           ctest --preset release -V | Tee-Object -FilePath test-results.log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          if ($env:GITHUB_EVENT_NAME -eq 'push' -and '${{ contains(github.event.head_commit.message, '[publish-v0.6.4]') }}' -eq 'true') {
+          if ($env:GITHUB_EVENT_NAME -eq 'push' -and '${{ contains(github.event.head_commit.message, '[publish-v0.6.5]') }}' -eq 'true') {
             # Only these four known access-denied experiment skips are permitted.
             $allowed = @('atoms.global', 'atoms.cross_process', 'atoms.termination', 'atoms.protocol')
             $skipped = Select-String -Path test-results.log -Pattern '^\s*\d+/\d+\s+Test\s+#\d+:\s+(\S+)\s+.*\*\*\*Skipped'
@@ -71,16 +71,16 @@ jobs:
   release-screenshots:
     if: >-
       inputs.verify-release || (github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-      contains(github.event.head_commit.message, '[publish-v0.6.4]'))
+      contains(github.event.head_commit.message, '[publish-v0.6.5]'))
     uses: ./.github/workflows/capture-screenshots.yml
     with:
       expected-count: 27
 
-  release-v064:
+  release-v065:
     needs: [build, release-screenshots]
     if: >-
       inputs.verify-release || (github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-      contains(github.event.head_commit.message, '[publish-v0.6.4]'))
+      contains(github.event.head_commit.message, '[publish-v0.6.5]'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -101,17 +101,17 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          grep -Fq 'project(AtomDL VERSION 0.6.4 LANGUAGES' CMakeLists.txt
+          grep -Fq 'project(AtomDL VERSION 0.6.5 LANGUAGES' CMakeLists.txt
           test "$(find release-captured -maxdepth 1 -type f -name '*.png' | wc -l)" -eq 27
           test -f dist/AtomDL.exe
           test -f dist/AtomInspector.exe
           test -f dist/TransferInspector.exe
           (cd release-captured && zip -q ../AtomDL-screenshots.zip ./*.png)
       - name: Publish verified release
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[publish-v0.6.4]')
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[publish-v0.6.5]')
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
-          gh release create v0.6.4 dist/*.exe AtomDL-screenshots.zip --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "AtomDL v0.6.4 - Native mailslot completion routines" --notes "Windows regression tests and all 27 screenshots must succeed. Four previously documented global atom access-denied skips are permitted. Includes one-way mailslot notifications, persistent handles, borrowed buffers, BITS and WinHTTP benchmarks."
+          gh release create v0.6.5 dist/*.exe AtomDL-screenshots.zip --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "AtomDL v0.6.5 - Windows-native icons" --notes "Windows regression tests and all 27 screenshots must succeed. Four previously documented global atom access-denied skips are permitted. Includes Windows system font icons, native MFC image lists and the mixed mailslot completion model."

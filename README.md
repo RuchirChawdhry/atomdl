@@ -15,7 +15,7 @@ ctest --preset release
 
 ## Status
 
-Development version v0.6.4. BITS and WinHTTP perform actual HTTP/HTTPS transfers. Add URL creates a persistent queued entry with an explicit engine. WinHTTP supports configurable parallel segments and a delivery rate cap. Select the entry and Start to choose a destination. Pause, Start, Stop and Retry operate on the selected engine. BITS retains native scheduling and can continue while AtomDL is closed, subject to service and network policy. WinHTTP sequential downloads can resume verified ranges; interrupted segmented transfers restart. Normal startup loads the catalog from `%LOCALAPPDATA%\AtomDL\database\AtomDL.edb`. Run `AtomDL.exe --demo` for sample records.
+Development version v0.6.5. BITS and WinHTTP perform actual HTTP/HTTPS transfers. Add URL creates a persistent queued entry with an explicit engine. WinHTTP supports configurable parallel segments and a delivery rate cap. Select the entry and Start to choose a destination. Pause, Start, Stop and Retry operate on the selected engine. BITS retains native scheduling and can continue while AtomDL is closed, subject to service and network policy. WinHTTP sequential downloads can resume verified ranges; interrupted segmented transfers restart. Normal startup loads the catalog from `%LOCALAPPDATA%\AtomDL\database\AtomDL.edb`. Run `AtomDL.exe --demo` for sample records.
 
 Local mailslots are the sole application messaging transport. Use standard Windows controls and measure actual behavior before adding complexity.
 

@@ -158,7 +158,7 @@ void MainFrame::OnTransferInspector()
 
 void MainFrame::OnAbout()
 {
-    AfxMessageBox(L"AtomDL 0.6.4 (development)\nExperimental Windows-native download manager.");
+    AfxMessageBox(L"AtomDL 0.6.5 (development)\nExperimental Windows-native download manager.");
 }
 
 void MainFrame::ResizeSidebar(int width)
@@ -374,6 +374,49 @@ void MainFrame::OnRemove()
 
 bool MainFrame::TestInterface()
 {
+    // Verify the native image lists, not just the toolbar button counts.
+    const auto validImages = [](CImageList* images, int count, int size)
+    {
+        if (!images || images->GetImageCount() != count) return false;
+        int width = 0, height = 0;
+        if (!ImageList_GetIconSize(images->GetSafeHandle(), &width, &height) ||
+            width != size || height != size) return false;
+        for (int index = 0; index < count; ++index)
+        {
+            HICON icon = images->ExtractIcon(index);
+            if (!icon) return false;
+            ICONINFO info{};
+            const BOOL loaded = GetIconInfo(icon, &info);
+            bool visible = false;
+            if (loaded)
+            {
+                BITMAPINFO bitmap{};
+                bitmap.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+                bitmap.bmiHeader.biWidth = size;
+                bitmap.bmiHeader.biHeight = -size;
+                bitmap.bmiHeader.biPlanes = 1;
+                bitmap.bmiHeader.biBitCount = 32;
+                bitmap.bmiHeader.biCompression = BI_RGB;
+                std::vector<DWORD> pixels(static_cast<std::size_t>(size) * size);
+                HDC dc = CreateCompatibleDC(nullptr);
+                if (GetDIBits(dc, info.hbmColor, 0, size, pixels.data(), &bitmap, DIB_RGB_COLORS) == size)
+                    for (const DWORD pixel : pixels)
+                        visible |= (pixel >> 24) != 0;
+                DeleteDC(dc);
+                DeleteObject(info.hbmColor);
+                DeleteObject(info.hbmMask);
+            }
+            DestroyIcon(icon);
+            if (!visible) return false;
+        }
+        return true;
+    };
+    if (!validImages(downloadToolbar.GetToolBarCtrl().GetImageList(), 7, 24) ||
+        !validImages(downloadToolbar.GetToolBarCtrl().GetDisabledImageList(), 7, 24) ||
+        !validImages(viewToolbar.GetToolBarCtrl().GetImageList(), 4, 16) ||
+        !validImages(viewToolbar.GetToolBarCtrl().GetDisabledImageList(), 4, 16) ||
+        !validImages(categories.GetImageList(TVSIL_NORMAL), 7, 16))
+        return false;
     if (::GetMenuItemCount(::GetMenu(GetSafeHwnd())) != 5 ||
         downloadToolbar.GetToolBarCtrl().GetButtonCount() != 7 ||
         viewToolbar.GetToolBarCtrl().GetButtonCount() != 4 ||

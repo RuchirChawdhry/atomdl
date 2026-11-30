@@ -39,3 +39,25 @@ The first experiment enabled the Common Controls v6 assembly. The before and aft
 ## Remaining visual checks
 
 The main, empty and maximized screenshots were visually inspected after the toolbar changes. CI runs on Windows Server 2022. Inspect the application on Windows 11 and at high DPI before claiming those environments are verified. Application branding and a dedicated window icon remain separate work.
+
+## v0.6.5 — Windows-native icon sources
+
+Research: [Windows system icons](https://learn.microsoft.com/en-us/windows/win32/menurc/about-icons), [SHGetStockIconInfo](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/nf-shellapi-shgetstockiconinfo), [Segoe Fluent Icons](https://learn.microsoft.com/en-us/windows/apps/design/iconography/segoe-fluent-icons-font), [Segoe MDL2 Assets](https://learn.microsoft.com/en-us/windows/apps/design/iconography/segoe-ui-symbol-font), [MFC toolbar image lists](https://learn.microsoft.com/en-us/cpp/mfc/using-image-lists-in-a-toolbar-control), and [IDM toolbar commands](https://www.internetdownloadmanager.com/support/make_toolbar.html).
+
+Use installed Segoe Fluent Icons when available, otherwise Segoe MDL2 Assets. Rasterize the actual Windows glyphs through GDI GetGlyphOutlineW into alpha HICONs at 24/16 pixels; native CToolBarCtrl and CTreeCtrl draw the images. Separate enabled and disabled image lists use COLOR_BTNTEXT and COLOR_GRAYTEXT; the tree uses COLOR_WINDOWTEXT. No Direct2D, SVG, bundled font, custom glyph geometry or third-party dependencies. The list retains SHGetFileInfo shell file-type icons. The old toolbar bitmap resources are no longer loaded.
+
+| Command | Windows glyph | Code |
+| --- | --- | --- |
+| Add URL | Link | E71B |
+| Start | Play | E768 |
+| Pause | Pause | E769 |
+| Stop | Stop | E71A |
+| Retry | Sync | E895 |
+| Remove | Delete | E74D |
+| Open folder | FolderOpen | E838 |
+| Categories | OpenPane | E8A0 |
+| Columns | ViewAll | E8A9 |
+| Refresh | Refresh | E72C |
+| Settings | Settings | E713 |
+
+Category icons: Download E896, Stopwatch E916, Play E768, Pause E769, Completed E930, Warning E7BA, Cancel E711. Command IDs, labels, enablement and native controls are unchanged. The interface test inspects all normal and disabled image lists for the expected counts, sizes and nonempty alpha pixels; existing screenshots exercise rendering in the application. This verifies fixed 96-DPI design sizes, not per-monitor DPI scaling or theme changes on Windows 11.
