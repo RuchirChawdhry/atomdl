@@ -21,7 +21,7 @@ HICON LoadNativeIcon(const NativeIcon& source, int size)
         wchar_t system[MAX_PATH]{};
         GetSystemDirectoryW(system, _countof(system));
         const std::wstring path = std::wstring(system) + L"\\" + source.module;
-        if (HICON icon = Extract(path.c_str(), -source.resource, size))
+        if (HICON icon = Extract(path.c_str(), source.byIndex ? source.resource : -source.resource, size))
             return icon;
     }
 

@@ -12,7 +12,7 @@ bool DownloadToolbar::CreateBar(CWnd* parent)
     // Classic VS2008: native 16px icons, compact buttons, no text below.
     SetLockedSizes(CSize(23, 22), CSize(16, 16), TRUE);
     const UINT commands[] = {ID_ADD_URL, 0, ID_DOWNLOAD_START, ID_DOWNLOAD_PAUSE, ID_DOWNLOAD_STOP, ID_DOWNLOAD_RETRY, 0, ID_DOWNLOAD_REMOVE, ID_DOWNLOAD_FOLDER};
-    const ui::NativeIcon sources[] = {{SIID_INTERNET}, {SIID_NETWORKCONNECT, L"shell32.dll", 246}, {SIID_SLOWFILE}, {SIID_ERROR, L"shell32.dll", 338}, {SIID_NETWORKCONNECT, L"shell32.dll", 276}, {SIID_DELETE}, {SIID_FOLDEROPEN}};
+    const ui::NativeIcon sources[] = {{SIID_INTERNET}, {SIID_NETWORKCONNECT, L"mmcndmgr.dll", 8, true}, {SIID_SLOWFILE, L"mmcndmgr.dll", 74, true}, {SIID_ERROR, L"mmcndmgr.dll", 48, true}, {SIID_NETWORKCONNECT, L"mmcndmgr.dll", 77, true}, {SIID_DELETE}, {SIID_FOLDEROPEN}};
     if (!ui::CreateToolbarImages(*GetLockedImages(), sources, 16) ||
         !SetButtons(commands, _countof(commands)))
         return false;

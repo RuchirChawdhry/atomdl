@@ -1,6 +1,7 @@
 #pragma once
 #include <afxwin.h>
 #include <afxframewndex.h>
+#include <afxmenubar.h>
 #include <afxcmn.h>
 #include <cstdint>
 #include <map>
@@ -91,6 +92,7 @@ private:
     void ApplySystemAppearance();
     CWnd* BarForCommand(UINT id);
     CFont systemFont;
+    CMFCMenuBar menuBar;
     DownloadToolbar downloadToolbar;
     ViewToolbar viewToolbar;
     StatusBar statusBar;

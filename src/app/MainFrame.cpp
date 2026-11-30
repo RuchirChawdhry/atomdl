@@ -1,6 +1,7 @@
 #include "MainFrame.h"
 #include <afxvisualmanagervs2008.h>
 #include <afxtoolbarbutton.h>
+#include <afxpopupmenu.h>
 #include <afxdockingmanager.h>
 #include "../ipc/StateNotice.h"
 #include "../ipc/DatagramMailbox.h"
@@ -50,6 +51,15 @@ bool MainFrame::CreateControls(bool demonstration)
     HMENU menu = ::LoadMenuW(AfxGetResourceHandle(), MAKEINTRESOURCEW(IDR_MAINMENU));
     if (menu == nullptr || !::SetMenu(GetSafeHwnd(), menu))
         return false;
+    // CMFCMenuBar attaches to CFrameWndEx and imports the frame menu.
+    // MFC removes the unthemed HMENU from the nonclient area itself.
+    if (!menuBar.Create(this, WS_CHILD | WS_VISIBLE | CBRS_TOP | CBRS_SIZE_DYNAMIC, ID_BAR_MENU))
+        return false;
+    menuBar.SetDefaultMenuResId(IDR_MAINMENU);
+    menuBar.SetRecentlyUsedMenus(FALSE);
+    menuBar.SetPaneStyle(menuBar.GetPaneStyle() | CBRS_SIZE_DYNAMIC);
+    menuBar.EnableDocking(CBRS_ALIGN_TOP);
+    CMFCPopupMenu::SetForceMenuFocus(FALSE);
     LoadAccelTable(MAKEINTRESOURCE(IDR_SHORTCUTS));
     if (!downloadToolbar.CreateBar(this))
         return false;
@@ -58,6 +68,7 @@ bool MainFrame::CreateControls(bool demonstration)
     if (!statusBar.CreateBar(this))
         return false;
     EnableDocking(CBRS_ALIGN_TOP);
+    DockPane(&menuBar);
     DockPane(&downloadToolbar);
     DockPane(&viewToolbar);
     if (!categoryCaption.Create(L"Categories", WS_CHILD | WS_VISIBLE | SS_LEFT | SS_CENTERIMAGE,
@@ -71,6 +82,7 @@ bool MainFrame::CreateControls(bool demonstration)
         return false;
 
     nativeProperties.Identify(GetSafeHwnd(), L"AtomDL.MainFrame");
+    nativeProperties.Identify(menuBar.GetSafeHwnd(), L"AtomDL.MenuBar");
     nativeProperties.Identify(downloadToolbar.GetSafeHwnd(), L"AtomDL.DownloadToolbar");
     nativeProperties.Identify(viewToolbar.GetSafeHwnd(), L"AtomDL.ViewToolbar");
     nativeProperties.Identify(statusBar.GetSafeHwnd(), L"AtomDL.StatusBar");
@@ -495,7 +507,8 @@ bool MainFrame::TestInterface()
         viewToolbar.GetLockedImageSize() != CSize(16, 16) ||
         !validImages(categories.GetImageList(TVSIL_NORMAL), 7, 16))
         return fail(L"Visual manager, locked size or category image list");
-    if (::GetMenuItemCount(::GetMenu(GetSafeHwnd())) != 5 ||
+    if (GetMenuBar() != &menuBar || ::GetMenu(GetSafeHwnd()) != nullptr ||
+        menuBar.GetCount() != 5 || ::GetMenuItemCount(menuBar.GetHMenu()) != 5 ||
         downloadToolbar.GetCount() != 9 ||
         viewToolbar.GetCount() != 5 ||
         categories.GetCount() != 7 || downloads.GetHeaderCtrl()->GetItemCount() != 10 ||

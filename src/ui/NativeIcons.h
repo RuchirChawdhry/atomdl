@@ -14,6 +14,8 @@ struct NativeIcon
     SHSTOCKICONID stock;
     const wchar_t* module = nullptr;
     int resource = 0;
+    // True for an explicitly researched zero-based module icon index.
+    bool byIndex = false;
 };
 
 HICON LoadNativeIcon(const NativeIcon& source, int size);

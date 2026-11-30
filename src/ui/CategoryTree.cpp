@@ -9,9 +9,17 @@ bool CategoryTree::CreateTree(CWnd* parent)
         return false;
     const wchar_t* labels[] = {L"All downloads", L"Queued", L"Downloading",
         L"Paused", L"Completed", L"Failed", L"Cancelled"};
-    const ui::NativeIcon sources[] = {{SIID_FOLDEROPEN}, {SIID_SLOWFILE},
-        {SIID_NETWORKCONNECT, L"shell32.dll", 246}, {SIID_SLOWFILE},
-        {SIID_INFO}, {SIID_WARNING}, {SIID_ERROR}};
+    // MMC task symbols: clock, sync arrows and pause; Shell green check circle.
+    // Indices are from the Windows native icon catalogs, not bundled artwork.
+    const ui::NativeIcon sources[] = {
+        {SIID_FOLDEROPEN},
+        {SIID_SLOWFILE, L"mmcndmgr.dll", 69, true},
+        {SIID_NETWORKCONNECT, L"mmcndmgr.dll", 77, true},
+        {SIID_SLOWFILE, L"mmcndmgr.dll", 74, true},
+        {SIID_INFO, L"shell32.dll", 173, true},
+        {SIID_WARNING},
+        {SIID_ERROR}
+    };
     if (!ui::CreateNativeImages(icons, sources, 16))
         return false;
     SetImageList(&icons, TVSIL_NORMAL);
