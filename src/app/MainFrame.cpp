@@ -381,6 +381,17 @@ void MainFrame::OnRemove()
 
 bool MainFrame::TestInterface()
 {
+    const auto fail = [](const wchar_t* reason)
+    {
+        // GUI-subsystem executable: CTest captures the inherited stderr handle.
+        HANDLE output = GetStdHandle(STD_ERROR_HANDLE);
+        char message[256]{};
+        const int length = WideCharToMultiByte(CP_UTF8, 0, reason, -1, message, sizeof(message), nullptr, nullptr);
+        DWORD written = 0;
+        if (length > 1) WriteFile(output, message, static_cast<DWORD>(length - 1), &written, nullptr);
+        WriteFile(output, "\n", 1, &written, nullptr);
+        return false;
+    };
     // Verify the native image lists, not just the toolbar button counts.
     const auto validImages = [](CImageList* images, int count, int size)
     {
@@ -447,68 +458,55 @@ bool MainFrame::TestInterface()
         }
         return seenSeparators == separators;
     };
-    // Check the real image wells: the MFC icon ingestion must preserve 32-bit alpha.
-    const auto validWell = [](CMFCToolBar& bar, int count, int size)
+    // The internal MFC image well is a device-dependent bitmap. Its pixel
+    // representation is not a portable test of the original HICON alpha.
+    // Validate image dimensions, indices, and the actual extracted icons.
+    const auto validWell = [&validImages](CMFCToolBar& bar, int count)
     {
         auto* images = bar.GetLockedImages();
         const SIZE dimensions = images->GetImageSize();
-        if (images->GetCount() != count || dimensions.cx != size || dimensions.cy != size ||
-            images->GetBitsPerPixel() != 32)
+        if (images->GetCount() != count || dimensions.cx != 16 ||
+            dimensions.cy != 16 || images->GetBitsPerPixel() != 32)
             return false;
-        BITMAP bitmap{};
-        if (!GetObjectW(images->GetImageWell(), sizeof(bitmap), &bitmap) ||
-            bitmap.bmWidth != count * size || bitmap.bmHeight != size ||
-            bitmap.bmBitsPixel != 32)
+        CImageList extracted;
+        if (!extracted.Create(16, 16, ILC_COLOR32 | ILC_MASK, count, 1))
             return false;
-        BITMAPINFO info{};
-        info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
-        info.bmiHeader.biWidth = bitmap.bmWidth;
-        info.bmiHeader.biHeight = -size;
-        info.bmiHeader.biPlanes = 1;
-        info.bmiHeader.biBitCount = 32;
-        info.bmiHeader.biCompression = BI_RGB;
-        std::vector<DWORD> pixels(static_cast<std::size_t>(bitmap.bmWidth) * size);
-        HDC dc = CreateCompatibleDC(nullptr);
-        const int rows = GetDIBits(dc, images->GetImageWell(), 0, size, pixels.data(), &info, DIB_RGB_COLORS);
-        DeleteDC(dc);
-        if (rows != size) return false;
         for (int index = 0; index < count; ++index)
         {
-            bool visible = false, transparent = false;
-            for (int y = 0; y < size; ++y)
-                for (int x = 0; x < size; ++x)
-                {
-                    const DWORD alpha = pixels[y * bitmap.bmWidth + index * size + x] >> 24;
-                    visible |= alpha != 0;
-                    transparent |= alpha == 0;
-                }
-            if (!visible || !transparent) return false;
+            HICON icon = images->ExtractIcon(index);
+            if (!icon) return false;
+            const int added = extracted.Add(icon);
+            DestroyIcon(icon);
+            if (added != index) return false;
         }
-        return true;
+        return validImages(&extracted, count, 16);
     };
-    if (!validWell(downloadToolbar, 7, 16) || !validWell(viewToolbar, 4, 16))
-        return false;
-    if (!validToolbar(downloadToolbar, 9, 2) ||
-        !validToolbar(viewToolbar, 5, 1))
-        return false;
+    if (!validWell(downloadToolbar, 7))
+        return fail(L"Download toolbar native icon well");
+    if (!validWell(viewToolbar, 4))
+        return fail(L"View toolbar native icon well");
+    if (!validToolbar(downloadToolbar, 9, 2))
+        return fail(L"Download toolbar button layout");
+    if (!validToolbar(viewToolbar, 5, 1))
+        return fail(L"View toolbar button layout");
     if (!CMFCVisualManager::GetInstance()->IsKindOf(RUNTIME_CLASS(CMFCVisualManagerVS2008)) ||
         !downloadToolbar.IsLocked() || !viewToolbar.IsLocked() ||
         downloadToolbar.GetLockedImageSize() != CSize(16, 16) ||
         viewToolbar.GetLockedImageSize() != CSize(16, 16) ||
         !validImages(categories.GetImageList(TVSIL_NORMAL), 7, 16))
-        return false;
+        return fail(L"Visual manager, locked size or category image list");
     if (::GetMenuItemCount(::GetMenu(GetSafeHwnd())) != 5 ||
         downloadToolbar.GetCount() != 9 ||
         viewToolbar.GetCount() != 5 ||
         categories.GetCount() != 7 || downloads.GetHeaderCtrl()->GetItemCount() != 10 ||
         downloads.GetItemCount() != 7)
-        return false;
+        return fail(L"Menu, toolbar, category or download counts");
     downloads.SortBy(1);
     if (downloads.GetItemText(0, 0) != L"sample.bin")
-        return false;
+        return fail(L"Ascending sort");
     downloads.SortBy(1);
     if (downloads.GetItemText(0, 0) != L"windows-sdk.iso")
-        return false;
+        return fail(L"Descending sort");
 
     HTREEITEM root = categories.GetRootItem();
     HTREEITEM item = categories.GetChildItem(root);
@@ -516,14 +514,14 @@ bool MainFrame::TestInterface()
         item = categories.GetNextSiblingItem(item);
     categories.SelectItem(item);
     if (downloads.GetItemCount() != 2)
-        return false;
+        return fail(L"Completed category filter");
     categories.SelectItem(root);
     if (downloads.GetItemCount() != 7)
-        return false;
+        return fail(L"Root category filter");
     OnToggleBar(ID_VIEW_CATEGORIES);
     const bool hidden = (categories.GetStyle() & WS_VISIBLE) == 0;
     OnToggleBar(ID_VIEW_CATEGORIES);
-    return hidden && (categories.GetStyle() & WS_VISIBLE) != 0;
+    return (hidden && (categories.GetStyle() & WS_VISIBLE) != 0) || fail(L"Sidebar visibility");
 }
 
 void MainFrame::ApplySystemAppearance()
