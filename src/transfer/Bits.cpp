@@ -114,9 +114,9 @@ Response FetchBits(const Request& request, const Sink& sink)
     scoped.completed = true;
     std::ifstream input(file.path, std::ios::binary);
     if (!input) throw std::runtime_error("Read BITS response");
-    // BITS writes selected ranges at their original offsets when the output is sparse.
+    // AddFileWithRanges writes the selected ranges contiguously in the local file.
     if (request.range && std::filesystem::file_size(file.path) != request.range->length)
-        input.seekg(static_cast<std::streamoff>(request.range->offset));
+        throw std::runtime_error("Unexpected BITS range file length");
     std::array<char, 65536> buffer{};
     for (;;)
     {

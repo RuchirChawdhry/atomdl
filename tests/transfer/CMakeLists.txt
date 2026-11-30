@@ -1,7 +1,7 @@
 add_executable(transferExperiments experiments.cpp)
 target_link_libraries(transferExperiments PRIVATE AtomDLTransfer ws2_32 psapi)
 target_compile_options(transferExperiments PRIVATE /W4 /permissive- /utf-8)
-foreach(experiment IN ITEMS E01 E03 E04 E07 E09 E14)
+foreach(experiment IN ITEMS E01 E03 E04 E05 E07 E08 E09 E10 E13 E14)
     add_test(NAME transfer.${experiment} COMMAND transferExperiments ${experiment})
     set_tests_properties(transfer.${experiment} PROPERTIES TIMEOUT 120)
 endforeach()
