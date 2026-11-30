@@ -42,6 +42,8 @@ struct ScopedJob
 Response FetchBits(const Request& request, const Sink& sink, const HeaderSink& headers)
 {
     if (!request.body.empty() && !request.bitsUploadReply) throw std::invalid_argument("BITS download jobs do not accept arbitrary request bodies");
+    if (request.bitsUploadReply && request.bitsDelivery == BitsDelivery::Temporary)
+        throw std::invalid_argument("Temporary delivery applies only to BITS downloads");
     if (request.bitsUploadReply && (request.body.empty() || request.range || request.dynamic))
         throw std::invalid_argument("BITS upload-reply needs a nonempty body and no download options");
     bits::Manager manager;
@@ -163,29 +165,35 @@ Response FetchBits(const Request& request, const Sink& sink, const HeaderSink& h
             if (line >> protocol >> status && protocol.starts_with(L"HTTP/")) response.status = status;
         }
     }
-    if (job->Complete() != S_OK) throw std::runtime_error("BITS could not finalize file");
-    scoped.completed = true;
-    response.contentLength = std::filesystem::file_size(file.path);
-    if (headers) headers(response);
-    std::ifstream input(file.path, std::ios::binary);
-    if (!input) throw std::runtime_error("Read BITS response");
-    // AddFileWithRanges writes the selected ranges contiguously in the local file.
-    if (request.range && std::filesystem::file_size(file.path) != request.range->length)
-        throw std::runtime_error("Unexpected BITS range file length");
-    std::array<char, 65536> buffer{};
-    for (;;)
+    const bool temporary = request.bitsDelivery == BitsDelivery::Temporary;
+    std::filesystem::path source = file.path;
+    if (temporary)
+        source = detail::TemporaryName(entry.Get());
+    else
     {
-        const std::uint64_t remaining = request.range ? request.range->length - response.bytes : buffer.size();
-        if (!remaining) break;
-        input.read(buffer.data(), static_cast<std::streamsize>((std::min)(remaining, static_cast<std::uint64_t>(buffer.size()))));
-        const std::size_t count = static_cast<std::size_t>(input.gcount());
-        if (!count) break;
-        response.bytes += count;
-        if (sink) sink(std::span<const char>(buffer.data(), count));
-        else response.body.insert(response.body.end(), buffer.data(), buffer.data() + count);
+        if (job->Complete() != S_OK) throw std::runtime_error("BITS could not finalize file");
+        scoped.completed = true;
     }
-    if (input.bad() || (request.range && response.bytes != request.range->length))
-        throw std::runtime_error("Incomplete BITS response");
+    // Use the same read path for both modes. The temporary path remains owned
+    // by BITS until the caller finishes reading and cancels the ephemeral job.
+    {
+        detail::ReadHandle input(source);
+        response.contentLength = input.Size();
+        if (request.range && *response.contentLength != request.range->length)
+            throw std::runtime_error("Unexpected BITS range file length");
+        if (headers) headers(response);
+        input.Read(0, *response.contentLength, [&](std::span<const char> chunk) {
+            if (request.stop.stop_requested()) throw std::runtime_error("BITS request cancelled");
+            response.bytes += chunk.size();
+            if (sink) sink(chunk);
+            else response.body.insert(response.body.end(), chunk.begin(), chunk.end());
+        });
+    }
+    if (temporary)
+    {
+        bits::Check(job->Cancel(), "Release temporary BITS download");
+        scoped.completed = true;
+    }
     return response;
 }
 }

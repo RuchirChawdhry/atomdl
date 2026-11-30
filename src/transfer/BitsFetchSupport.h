@@ -7,6 +7,9 @@
 #include <stdexcept>
 #include <filesystem>
 #include <algorithm>
+#include <span>
+#include <array>
+#include <system_error>
 
 namespace transfer::detail
 {
@@ -120,6 +123,48 @@ inline std::filesystem::path TemporaryName(IBackgroundCopyFile* file)
     const std::unique_ptr<wchar_t, decltype(&CoTaskMemFree)> owner(name, CoTaskMemFree);
     return std::filesystem::path(name);
 }
+
+class ReadHandle final
+{
+public:
+    explicit ReadHandle(const std::filesystem::path& path)
+        : handle(CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+            nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr))
+    {
+        if (handle == INVALID_HANDLE_VALUE) Fail("Open BITS data");
+    }
+    ~ReadHandle() { CloseHandle(handle); }
+    ReadHandle(const ReadHandle&) = delete;
+    ReadHandle& operator=(const ReadHandle&) = delete;
+    std::uint64_t Size() const
+    {
+        LARGE_INTEGER size{};
+        if (!GetFileSizeEx(handle, &size)) Fail("Get BITS data size");
+        return static_cast<std::uint64_t>(size.QuadPart);
+    }
+    template<class Sink> void Read(std::uint64_t offset, std::uint64_t length, const Sink& sink)
+    {
+        LARGE_INTEGER position{};
+        position.QuadPart = static_cast<LONGLONG>(offset);
+        if (!SetFilePointerEx(handle, position, nullptr, FILE_BEGIN)) Fail("Seek BITS data");
+        std::array<char, 65536> buffer{};
+        while (length)
+        {
+            const DWORD desired = static_cast<DWORD>((std::min)(length, static_cast<std::uint64_t>(buffer.size())));
+            DWORD actual = 0;
+            if (!ReadFile(handle, buffer.data(), desired, &actual, nullptr)) Fail("Read BITS data");
+            if (!actual) throw std::runtime_error("Unexpected end of BITS data");
+            sink(std::span<const char>(buffer.data(), actual));
+            length -= actual;
+        }
+    }
+private:
+    HANDLE handle;
+    [[noreturn]] static void Fail(const char* operation)
+    {
+        throw std::system_error(static_cast<int>(GetLastError()), std::system_category(), operation);
+    }
+};
 
 inline Microsoft::WRL::ComPtr<IBackgroundCopyFile> FirstFile(IBackgroundCopyJob* job)
 {
