@@ -8,6 +8,11 @@ on:
     paths-ignore:
       - 'screenshots/**'
   workflow_dispatch:
+    inputs:
+      verify-release:
+        description: Validate release dependencies and artifacts without publishing
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -65,18 +70,17 @@ jobs:
 
   release-screenshots:
     if: >-
-      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-      contains(github.event.head_commit.message, '[publish-v0.6.1]')
-    uses: ./.github/workflows/screenshots.yml
+      inputs.verify-release || (github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      contains(github.event.head_commit.message, '[publish-v0.6.1]'))
+    uses: ./.github/workflows/capture-screenshots.yml
     with:
-      publish-repository: false
       expected-count: 27
 
   release-v061:
     needs: [build, release-screenshots]
     if: >-
-      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-      contains(github.event.head_commit.message, '[publish-v0.6.1]')
+      inputs.verify-release || (github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      contains(github.event.head_commit.message, '[publish-v0.6.1]'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -93,13 +97,21 @@ jobs:
         with:
           name: AtomDL-screenshots
           path: release-captured
-      - name: Publish verified release
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Verify release artifacts
         shell: bash
         run: |
           set -euo pipefail
           grep -Fq 'project(AtomDL VERSION 0.6.1 LANGUAGES' CMakeLists.txt
           test "$(find release-captured -maxdepth 1 -type f -name '*.png' | wc -l)" -eq 27
+          test -f dist/AtomDL.exe
+          test -f dist/AtomInspector.exe
+          test -f dist/TransferInspector.exe
           (cd release-captured && zip -q ../AtomDL-screenshots.zip ./*.png)
+      - name: Publish verified release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[publish-v0.6.1]')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
           gh release create v0.6.1 dist/*.exe AtomDL-screenshots.zip --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "AtomDL v0.6.1 - Native BITS optimization" --notes "Windows regression tests and all 27 screenshots must succeed. Four previously documented global atom access-denied skips are permitted. Includes BITS callback completion, temporary-file delivery, native on-demand reads, and matched transfer benchmarks."

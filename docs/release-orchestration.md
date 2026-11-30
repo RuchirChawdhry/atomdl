@@ -14,3 +14,8 @@ prevents publication. The old v0.5 release marker is retired for this
 development version. Ordinary screenshot workflow runs still publish their
 main-branch captures as before, and the release-only capture does not publish
 a separate screenshot commit. No release is requested by this change.
+
+The reusable capture-only workflow uses read permissions and a clean output
+folder. The standalone Screenshots workflow owns repository publication.
+Manual Windows CI runs with `verify-release: true` exercise the dependency
+and artifact verification path without creating a release.

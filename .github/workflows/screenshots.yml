@@ -8,15 +8,6 @@ on:
     paths-ignore:
       - 'screenshots/**'
   workflow_dispatch:
-  workflow_call:
-    inputs:
-      publish-repository:
-        type: boolean
-        default: false
-      expected-count:
-        type: number
-        default: 0
-
 permissions:
   contents: read
 
@@ -26,47 +17,11 @@ concurrency:
 
 jobs:
   capture:
-    runs-on: windows-2022
-    timeout-minutes: 15
-    outputs:
-      count: ${{ steps.capture.outputs.count }}
-    steps:
-      - uses: actions/checkout@v7.0.1
-        with:
-          persist-credentials: false
-      - name: Configure screenshot build
-        run: cmake --preset windows-x64 -DBUILD_TESTING=OFF -DBUILD_SCREENSHOTS=ON
-      - name: Build application and capture utility
-        run: cmake --build --preset release --parallel --target AtomDL AtomInspector TransferInspector captureScreenshots
-      - name: Capture screenshots
-        id: capture
-        shell: pwsh
-        run: |
-          ./tools/screenshots/captureAll.ps1 -Executable build/windows-x64/Release/AtomDL.exe -Capture build/windows-x64/tools/screenshots/Release/captureScreenshots.exe -OutputDirectory screenshots
-      - name: Require complete capture for release
-        if: ${{ inputs.expected-count > 0 }}
-        shell: pwsh
-        env:
-          EXPECTED_COUNT: ${{ inputs.expected-count }}
-        run: |
-          $images = @(Get-ChildItem screenshots -Filter '*.png' -File)
-          if ($images.Count -ne [int]$env:EXPECTED_COUNT) { throw "Expected $env:EXPECTED_COUNT screenshots; captured $($images.Count)" }
-          foreach ($scenario in 1..([int]$env:EXPECTED_COUNT)) {
-            $prefix = '{0:00}-' -f $scenario
-            if (@($images | Where-Object Name -like "$prefix*").Count -ne 1) { throw "Missing or duplicate screenshot $scenario" }
-          }
-      - name: Upload screenshots
-        if: always()
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          name: AtomDL-screenshots
-          path: screenshots/*.png
-          if-no-files-found: ignore
+    uses: ./.github/workflows/capture-screenshots.yml
 
   publish:
     needs: capture
     if: >-
-      (github.workflow == 'Screenshots' || inputs.publish-repository) &&
       github.ref == 'refs/heads/main' && github.event_name != 'pull_request' &&
       needs.capture.outputs.count != '' && needs.capture.outputs.count != '0'
     runs-on: ubuntu-latest

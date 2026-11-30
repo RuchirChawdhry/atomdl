@@ -112,7 +112,7 @@ int wmain(int argc, wchar_t** argv)
                 std::chrono::steady_clock::now() - start).count();
             const auto reads = std::chrono::steady_clock::now();
             for (unsigned i = 0; i < 10000; ++i)
-                Require(atoms::Read(frame.window, L"AtomDL.SidebarVisible") == 1, "Read published state");
+            Require(atoms::Read(frame.window, L"AtomDL.SidebarVisible") == 1, "Read published state");
             std::cout << "ui_toggles=" << count << " elapsed_ms=" << ms
                 << " external_reads=10000 read_ms=" << std::chrono::duration<double, std::milli>(
                     std::chrono::steady_clock::now() - reads).count() << '\n';
@@ -137,9 +137,9 @@ int wmain(int argc, wchar_t** argv)
             SendMessageW(tree, TVM_SELECTITEM, TVGN_CARET, reinterpret_cast<LPARAM>(queued));
             Require(atoms::Read(frame.window, L"AtomDL.ActiveCategory") == 1, "Direct atom property after native notification");
             SendMessageW(frame.window, WM_COMMAND, ID_VIEW_CATEGORIES, 0);
-                Require(atoms::Read(frame.window, L"AtomDL.SidebarVisible") == 0, "Direct atom property after command");
+            Require(atoms::Read(frame.window, L"AtomDL.SidebarVisible") == 0, "Direct atom property after command");
             SendMessageW(frame.window, WM_COMMAND, ID_VIEW_CATEGORIES, 0);
-                Require(atoms::Read(frame.window, L"AtomDL.SidebarVisible") == 1, "Direct atom property after command");
+            Require(atoms::Read(frame.window, L"AtomDL.SidebarVisible") == 1, "Direct atom property after command");
             std::cout << "native_state_consistency=passed\n";
         }
         std::cout << "native_component_discovery=passed count=" << count << " endpoints=5\n";
