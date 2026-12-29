@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Native transfer engines | AtomDL</title>
+  <meta name="description" content="Explore AtomDL's BITS and WinHTTP HTTP/HTTPS transfer behavior, native scheduling and experimental limitations.">
+  <link rel="canonical" href="https://ruchirchawdhry.github.io/atomdl/transfers.html">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Native transfer engines | AtomDL">
+  <meta property="og:description" content="Explore AtomDL's BITS and WinHTTP HTTP/HTTPS transfer behavior, native scheduling and experimental limitations.">
+  <meta property="og:url" content="https://ruchirchawdhry.github.io/atomdl/transfers.html">
+  <meta property="og:image" content="https://ruchirchawdhry.github.io/atomdl/screenshots/20-bits-downloading.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="alternate" type="application/rss+xml" title="AtomDL Pinterest feed" href="https://ruchirchawdhry.github.io/atomdl/pinterest.rss">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><a class="brand" href="./">AtomDL</a><nav aria-label="Main navigation"><a href="transfers.html">Transfers</a><a href="inspectors.html">Inspectors</a><a href="https://github.com/RuchirChawdhry/atomdl">GitHub ↗</a></nav></header>
+<main>
+<div class="eyebrow">Transfer engines</div><h1>Study the behavior of BITS and WinHTTP.</h1>
+<p class="intro">AtomDL supports actual HTTP/HTTPS transfers through the Windows Background Intelligent Transfer Service and WinHTTP. Choose an engine when adding a URL, then start, pause, stop or retry the selected entry.</p>
+<figure><img src="screenshots/20-bits-downloading.png" alt="AtomDL displaying the progress of a controlled BITS download"><figcaption>Real transfer in a controlled loopback screenshot scenario.</figcaption></figure>
+<section class="grid"><article><h2>BITS</h2><p>Retains native scheduling and may continue while AtomDL is closed, subject to service and network policy.</p><a href="https://github.com/RuchirChawdhry/atomdl/blob/main/docs/experiments/bits.md">Read BITS experiments →</a></article><article><h2>WinHTTP</h2><p>Supports configurable parallel segments and a rate cap. Sequential downloads can resume verified ranges; interrupted segmented transfers restart.</p><a href="https://github.com/RuchirChawdhry/atomdl/blob/main/docs/experiments/transfer.md">Read transfer experiments →</a></article></section>
+</main>
+<footer><a href="https://github.com/RuchirChawdhry/atomdl">Source &amp; docs on GitHub</a> · <a href="https://github.com/RuchirChawdhry/atomdl/releases">Releases</a> · <a href="pinterest.rss">Pinterest RSS</a></footer>
+</body>
+</html>
