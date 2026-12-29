@@ -1,0 +1,75 @@
+{
+  "title": "AtomDL – native Windows download manager",
+  "description": "Original AtomDL screenshots and release updates exploring Windows-native MFC, BITS, WinHTTP and application inspection.",
+  "brand": {
+    "name": "AtomDL",
+    "accent": "#9BB9FF"
+  },
+  "items": [
+    {
+      "id": "atomdl-native-ui",
+      "title": "AtomDL: a native Windows download manager",
+      "description": "Explore the experimental AtomDL interface, with classic MFC controls, a download queue and status-based categories. The screenshot uses demo records.",
+      "link": "./",
+      "published_at": "2026-12-29T09:00:00Z",
+      "card": {
+        "type": "showcase",
+        "screenshots": [
+          "screenshots/13-maximized.png"
+        ],
+        "headline": "A native Windows download manager",
+        "caption": "Classic MFC controls and a persistent queue."
+      }
+    },
+    {
+      "id": "atomdl-bits-transfer",
+      "title": "Native BITS transfers in AtomDL",
+      "description": "AtomDL's BITS engine performs real HTTP and HTTPS transfers. This screenshot shows a controlled loopback transfer in progress.",
+      "link": "transfers.html",
+      "published_at": "2026-12-29T09:00:00Z",
+      "card": {
+        "type": "feature",
+        "screenshots": [
+          "screenshots/20-bits-downloading.png"
+        ],
+        "headline": "Native BITS transfers",
+        "caption": "Windows Background Intelligent Transfer Service",
+        "detail": [
+          0,
+          0,
+          1,
+          0.25
+        ]
+      }
+    },
+    {
+      "id": "atomdl-transfer-inspector",
+      "title": "Inspect Windows transfer engines with AtomDL",
+      "description": "The Transfer Engine Inspector exposes BITS and WinHTTP state and provides controls to run measured workloads and export real logs.",
+      "link": "inspectors.html",
+      "published_at": "2026-12-29T09:00:00Z",
+      "card": {
+        "type": "feature",
+        "screenshots": [
+          "screenshots/27-transfer-inspector.png"
+        ],
+        "headline": "Inspect the transfer engines",
+        "caption": "Native BITS and WinHTTP experiment tooling",
+        "detail": [
+          0,
+          0,
+          1,
+          0.29
+        ]
+      }
+    }
+  ],
+  "auto_releases": {
+    "link": "./",
+    "screenshots": [
+      "screenshots/13-maximized.png"
+    ],
+    "limit": 5,
+    "since": "2026-12-29T00:00:00Z"
+  }
+}
